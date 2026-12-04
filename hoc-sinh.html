@@ -247,7 +247,8 @@ var named=!!store(SK+':name');
 var S={state:null,answers:{},race:null,raceRes:null,wait:0,online:false};
 
 var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok&&named)hello();if(err)fatal(err.message)}});
-function hello(){net.toTeacher({t:'hello',sid:sid,name:name})}
+var PV=3;/* phiên bản giao thức của trang này */
+function hello(){net.toTeacher({t:'hello',sid:sid,name:name,pv:PV})}
 setInterval(function(){if(S.online&&named)net.toTeacher({t:'ping',sid:sid,name:name})},20000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online&&named)hello()});
 
@@ -276,6 +277,7 @@ function render(){
   $app.innerHTML='';
   if(!st){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'⏳'),h('h2',null,S.online?'Đang chờ thầy cô…':'Đang kết nối…'),h('p',{class:'mute'},S.online?'Đã kết nối. Thầy cô chưa mở phòng hoặc phòng đã đóng.':'Kiểm tra mạng (wifi hoặc 4G).')));return}
   if(st.mode==='end'){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'👋'),h('h2',null,'Buổi học đã kết thúc'),h('p',{class:'mute'},'Cảm ơn em đã tham gia!')));return}
+  if(st.minPv&&st.minPv>PV)$app.appendChild(h('div',{class:'card'},h('p',{class:'mute',style:'margin:0'},'⚠ Trang này là bản cũ. Nhờ thầy cô cập nhật trang học sinh mới để dùng được mọi chức năng.')));
   if(!named){return nameScreen(st)}
   if(st.mode==='race')return raceScreen(st);
   if(st.mode==='arena')return arenaScreen(st);
