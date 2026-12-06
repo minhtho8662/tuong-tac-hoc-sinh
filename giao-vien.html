@@ -1,6 +1,6 @@
 <!doctype html><html lang="vi" data-camera-phone><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Điện thoại giáo viên</title><style>
 .dc-app[hidden]{display:none!important}.dc-app{position:fixed;inset:0;z-index:2147483647;background:#18202d;color:white;display:flex;flex-direction:column;font:16px system-ui}.dc-stage{flex:1;min-height:0;position:relative}.dc-stage canvas{display:block;width:100%;height:100%;touch-action:none}.dc-bar{display:flex;align-items:center;gap:5px;flex-wrap:wrap;padding:7px;background:#24314a}.dc-app button,.dc-launch{font:600 15px system-ui;border:0;border-radius:8px;background:#eef1fa;color:#19223b;padding:8px;cursor:pointer}.dc-app button[aria-pressed=true]{background:#b9ddff;outline:2px solid #3298ec}.dc-status{font:14px system-ui;padding:3px 7px}.dc-launch{position:fixed;right:12px;bottom:148px;z-index:2147483646;background:#234370;color:#fff;box-shadow:0 2px 7px #0004}.dc-pair{position:absolute;inset:0;margin:auto;max-width:360px;height:fit-content;max-height:100%;overflow:auto;text-align:center;background:white;color:#17243b;border-radius:12px;padding:12px}.dc-pair svg{width:min(100%,34vh);display:block;margin:auto}.dc-pair small{display:block}.dc-app button:focus-visible{outline:3px solid orange}
-</style></head><body><script>var BTSNet = (function () {
+</style><style>.dc-launch{top:12px;right:12px;bottom:auto;width:46px;height:46px;border-radius:50%;touch-action:none;user-select:none}.dc-bar button{min-width:36px;min-height:36px}.dc-bar .dc-status{flex-basis:100%}</style></head><body><script>var BTSNet = (function () {
   'use strict';
   var BROKERS = [
     'wss://broker.emqx.io:8084/mqtt',
@@ -158,7 +158,7 @@
 const phone=document.documentElement.hasAttribute('data-camera-phone'), net=window.BTSNet;
 const make=(tag,text)=>{const n=document.createElement(tag);if(text)n.textContent=text;return n};
 const root=make('section');root.className='dc-app';root.hidden=true;
-const launcher=make('button','📷 Chiếu bài');launcher.className='dc-launch';launcher.title='Chiếu và sửa bài từ điện thoại giáo viên';
+const launcher=make('button','📷');launcher.className='dc-launch';launcher.title='Chiếu và sửa bài từ điện thoại giáo viên';
 function mount(){const target=document.fullscreenElement||document.body;target.append(root);if(!phone)target.append(launcher)}
 mount();document.addEventListener('fullscreenchange',mount);
 const bar=make('div');bar.className='dc-bar';const status=make('span');status.className='dc-status';const stage=make('div');stage.className='dc-stage';const canvas=make('canvas');stage.append(canvas);root.append(bar,stage);
@@ -200,8 +200,30 @@ async function transmit(){if(sending||!visible||!asset||!live?.online)return;sen
 function point(e){const r=canvas.getBoundingClientRect(),{w,h,iw,ih}=layout();return [(e.clientX-r.left-w/2)/iw+state.x,(e.clientY-r.top-h/2)/ih+state.y]}
 if(phone){
  uploader('📷 Chụp',true);uploader('Chọn ảnh',false);button('Chiếu ảnh',()=>{if(!img||!live?.online){notice(img?'Đang chờ kết nối':'Chụp hoặc chọn ảnh trước');return}visible=true;version++;received.clear();ack='';notice('Đang gửi ảnh đến laptop…');transmit()});
+ let cropStart=null, cropEnd=null,editingImage=false;
+ function erase(e){
+   const p=point(e),{iw,ih}=layout(),x=p[0]*iw,y=p[1]*ih;
+   for(let j=state.marks.length-1;j>=0;j--){const m=state.marks[j],v=m.points;
+     let hit=false;if(m.text){const size=Math.max(11,iw*.032);ctx.font='bold '+size+'px system-ui';hit=x>=v[0]*iw-8&&x<=v[0]*iw+ctx.measureText(m.text).width+8&&y>=v[1]*ih-size-8&&y<=v[1]*ih+8}
+     else for(let k=0;k<v.length;k+=2){const ax=v[k]*iw,ay=v[k+1]*ih,dx=(v[k+2]??v[k])*iw-ax,dy=(v[k+3]??v[k+1])*ih-ay,t=clamp(((x-ax)*dx+(y-ay)*dy)/(dx*dx+dy*dy||1),0,1);if(Math.hypot(x-ax-t*dx,y-ay-t*dy)<15){hit=true;break}}
+     if(hit){state.marks.splice(j,1);changed();break}
+   }
+ }
+ async function transform(kind,box){
+   if(!img||editingImage)return;editingImage=true;const old=img,w=img.width,h=img.height;
+   try{const dst=make('canvas');let map;
+     if(kind==='rotate'){dst.width=h;dst.height=w;const g=dst.getContext('2d');g.translate(h,0);g.rotate(Math.PI/2);g.drawImage(old,0,0);map=(x,y)=>[1-y,x]}
+     else if(kind==='wide'){dst.width=1600;dst.height=900;const g=dst.getContext('2d'),k=Math.min(1600/w,900/h),a=(1600-w*k)/2,b=(900-h*k)/2;g.fillStyle='white';g.fillRect(0,0,1600,900);g.drawImage(old,a,b,w*k,h*k);map=(x,y)=>[(a+x*w*k)/1600,(b+y*h*k)/900]}
+     else{const [x,y,u,v]=box;dst.width=Math.max(1,Math.round((u-x)*w));dst.height=Math.max(1,Math.round((v-y)*h));dst.getContext('2d').drawImage(old,x*w,y*h,(u-x)*w,(v-y)*h,0,0,dst.width,dst.height);map=(a,b)=>[(a-x)/(u-x),(b-y)/(v-y)]}
+     const jpeg=dst.toDataURL('image/jpeg',.78);if(jpeg.length>2400000)throw Error('Ảnh quá lớn');const next=new Image();next.src=jpeg;await next.decode();if(img!==old)return;
+     for(const m of state.marks){for(let i=0;i<m.points.length;i+=2){const p=map(m.points[i],m.points[i+1]);m.points[i]=p[0];m.points[i+1]=p[1]}}
+     img=next;data=jpeg;asset=net.id(12);ack='';received.clear();Object.assign(state,{x:.5,y:.5,zoom:1});changed();if(visible)transmit();
+   }catch(err){notice(err.message)}finally{editingImage=false}
+ }
+ const rubber=button('Tẩy nét hoặc chữ',()=>mode('erase')),crop=button('Cắt ảnh',()=>{mode('crop');notice('Kéo từ một góc đến góc đối diện của vùng cần giữ.')} );
+ button('Xoay phải 90°',()=>transform('rotate'));button('Khung ngang 16:9',()=>transform('wide'));
  const pen=button('Bút',()=>mode('draw')),pan=button('Di chuyển',()=>mode('pan')),txt=button('Ghi chữ',()=>mode('text'));
- function mode(value){tool=value;for(const [b,k] of [[pen,'draw'],[pan,'pan'],[txt,'text']])b.setAttribute('aria-pressed',String(tool===k))}mode('draw');
+ function mode(value){tool=value;for(const [b,k] of [[pen,'draw'],[pan,'pan'],[txt,'text'],[rubber,'erase'],[crop,'crop']])b.setAttribute('aria-pressed',String(tool===k))}mode('draw');
  const palette=make('input');palette.type='color';palette.value=color;palette.title='Màu bút';palette.oninput=()=>color=palette.value;bar.append(palette);
  button('−',()=>{state.zoom=clamp(state.zoom/1.25,1,6);changed()});button('+',()=>{state.zoom=clamp(state.zoom*1.25,1,6);changed()});button('Vừa ảnh',()=>{Object.assign(state,{zoom:1,x:.5,y:.5});changed()});button('Hoàn tác',()=>{state.marks.pop();changed()});button('Điểm',()=>{const v=prompt('Điểm bài làm',state.score);if(v!==null){state.score=v.trim().slice(0,16);changed()}});
  let active=null,prev,pinching=false,stroke=null,gesture;
@@ -213,13 +235,24 @@ if(phone){
  canvas.addEventListener('pointermove',e=>{if(!fingers.has(e.pointerId))return;fingers.set(e.pointerId,e);if(!pinching||fingers.size!==2)return;
  const mid=midpoint();state.zoom=clamp(gesture.zoom*mid.dist/gesture.dist,1,6);const at=point(mid);state.x=clamp(state.x+gesture.anchor[0]-at[0],0,1);state.y=clamp(state.y+gesture.anchor[1]-at[1],0,1);changed()},true);
  for(const evt of ['pointerup','pointercancel'])canvas.addEventListener(evt,e=>{fingers.delete(e.pointerId);if(!fingers.size){pinching=false;stroke=null}},true);
- canvas.onpointerdown=e=>{if(!img||active!==null||pinching)return;const p=point(e);if(tool!=='pan'&&p.some(v=>v<0||v>1))return;if(tool==='text'){const t=prompt('Nhận xét tại vị trí này');if(t){state.marks.push({text:t.slice(0,100),points:p,color});changed()}return}
+ canvas.onpointerdown=e=>{if(!img||active!==null||pinching)return;const p=point(e);if(tool!=='pan'&&p.some(v=>v<0||v>1))return;if(tool==='erase'){active=e.pointerId;canvas.setPointerCapture(active);erase(e);return}
+ if(tool==='crop'){active=e.pointerId;canvas.setPointerCapture(active);cropStart=p;cropEnd=p;return}
+ if(tool==='text'){const t=prompt('Nhận xét tại vị trí này');if(t){state.marks.push({text:t.slice(0,100),points:p,color});changed()}return}
  active=e.pointerId;canvas.setPointerCapture(active);prev=[e.clientX,e.clientY];if(tool==='draw'){stroke={color,points:p};state.marks.push(stroke)}changed()};
- canvas.onpointermove=e=>{if(active!==e.pointerId)return;const {iw,ih}=layout();if(tool==='pan'){state.x=clamp(state.x-(e.clientX-prev[0])/iw,0,1);state.y=clamp(state.y-(e.clientY-prev[1])/ih,0,1);prev=[e.clientX,e.clientY]}else{const m=state.marks.at(-1);if(m)m.points.push(...point(e).map(v=>Math.round(clamp(v,0,1)*4000)/4000))}changed()};
- canvas.onpointercancel=canvas.onpointerup=e=>{if(active===e.pointerId)active=null};
+ canvas.onpointermove=e=>{if(active!==e.pointerId)return;if(tool==='erase'){erase(e);return}if(tool==='crop'){if(!cropStart)return;cropEnd=point(e).map(v=>clamp(v,0,1));draw();const {iw,ih,w,h}=layout();ctx.strokeStyle='#00a8f3';ctx.lineWidth=3;ctx.strokeRect(w/2+(cropStart[0]-state.x)*iw,h/2+(cropStart[1]-state.y)*ih,(cropEnd[0]-cropStart[0])*iw,(cropEnd[1]-cropStart[1])*ih);return}const {iw,ih}=layout();if(tool==='pan'){state.x=clamp(state.x-(e.clientX-prev[0])/iw,0,1);state.y=clamp(state.y-(e.clientY-prev[1])/ih,0,1);prev=[e.clientX,e.clientY]}else{const m=state.marks.at(-1);if(m)m.points.push(...point(e).map(v=>Math.round(clamp(v,0,1)*4000)/4000))}changed()};
+ canvas.onpointercancel=canvas.onpointerup=e=>{if(active!==e.pointerId)return;active=null;if(tool==='crop'&&cropStart){const [x,y]=cropStart,[u,v]=cropEnd;cropStart=cropEnd=null;draw();if(e.type!=='pointercancel'&&Math.abs(u-x)>.015&&Math.abs(v-y)>.015){transform('crop',[Math.min(x,u),Math.min(y,v),Math.max(x,u),Math.max(y,v)]);mode('draw')}}};
  setInterval(()=>{if(visible&&live?.online&&ack!==asset)transmit()},3500)
 }else{
  button('Về bảng',()=>root.hidden=true);button('Kết thúc kết nối',()=>{if(confirm('Ngắt điện thoại và đóng màn hình chiếu bài?')){live?.toStudent('cam',{t:'end'});reset();root.hidden=true}});
+ let drag,blockClick=false;
+ function position(x,y){Object.assign(launcher.style,{left:clamp(x,0,Math.max(0,innerWidth-46))+'px',top:clamp(y,0,Math.max(0,innerHeight-46))+'px',right:'auto',bottom:'auto'})}
+ try{const xy=JSON.parse(localStorage.getItem('dc-position'));if(Array.isArray(xy))position(...xy)}catch{}
+ launcher.onpointerdown=e=>{const r=launcher.getBoundingClientRect();drag=[e.clientX,e.clientY,r.left,r.top];blockClick=false;launcher.setPointerCapture(e.pointerId)};
+ launcher.onpointermove=e=>{if(!drag)return;const dx=e.clientX-drag[0],dy=e.clientY-drag[1];if(Math.hypot(dx,dy)>5)blockClick=true;if(blockClick)position(drag[2]+dx,drag[3]+dy)};
+ launcher.onpointerup=()=>{if(blockClick){const r=launcher.getBoundingClientRect();try{localStorage.setItem('dc-position',JSON.stringify([r.left,r.top]))}catch{}}drag=null};
+ launcher.onpointercancel=()=>{drag=null};
+ launcher.addEventListener('click',e=>{if(blockClick&&e.detail){e.stopImmediatePropagation();blockClick=false}},true);
+ window.addEventListener('resize',()=>{if(launcher.style.left)position(parseFloat(launcher.style.left),parseFloat(launcher.style.top))});
  const syncLauncher=()=>{const icon=document.querySelector('.dc-cam-icon');const rect=icon?.getBoundingClientRect();const top=rect&&document.elementFromPoint(rect.x+rect.width/2,rect.y+rect.height/2);launcher.style.display=root.hidden&&!(rect?.width&&icon.contains(top))?'block':'none'};
  setInterval(syncLauncher,500);
  window.addEventListener('bts-project-camera',()=>launcher.click());
@@ -233,7 +266,9 @@ if(phone){
  },true);
  launcher.onclick=()=>{root.hidden=false;if(!pairing&&!live)start().catch(fail);draw()};
 }
-bar.append(status);
+if(phone){const icons={'📷 Chụp':'📷','Chọn ảnh':'▧','Chiếu ảnh':'▶ Chiếu','Bút':'✎','Di chuyển':'✥','Ghi chữ':'T','Tẩy nét hoặc chữ':'⌫','Cắt ảnh':'✂','Xoay phải 90°':'↻','Khung ngang 16:9':'16:9','Vừa ảnh':'⛶','Hoàn tác':'↶','Điểm':'Điểm'};
+ for(const b of bar.querySelectorAll('button')){const label=b.textContent;b.title=label;b.setAttribute('aria-label',label);b.textContent=icons[label]||label}}
+ bar.append(status);
 function reset(){session++;pairing?.close();live?.close();pairing=live=null;locked=false;peer='';img=null;asset='';parts=[];last=-1;pendingView=null;loading='';pairBox?.remove();pairBox=null;draw()}
 function fail(e){notice('Chưa kết nối được. '+(e.message||e));if(!phone){pairing?.close();pairing=null;button('Thử lại',e=>{e.currentTarget.remove();start().catch(fail)},bar)}}
 async function derive(remote){const key=await crypto.subtle.importKey('raw',net.unb64u(remote),{name:'ECDH',namedCurve:'P-256'},false,[]);return new Uint8Array(await crypto.subtle.deriveBits({name:'ECDH',public:key},keys.privateKey,256))}
@@ -269,7 +304,7 @@ async function start(){
  else{const shared=window.BGX?.Shared;let saved=shared?.get('bts-camera:url','')||localStorage.getItem('bts-camera:url');const student=shared?.get('bts-live:url','')||localStorage.getItem('bts-live:url');const fallback=student||(/^https?:/.test(location.protocol)?location.href:null);
  const base=prompt('Địa chỉ HTTPS của trang giao-vien.html',saved||(fallback?new URL('giao-vien.html',fallback).href:'https://minhtho8662.github.io/tuong-tac-hoc-sinh/giao-vien.html'));if(!base){root.hidden=true;return}const url=new URL(base);if(url.protocol!=='https:')throw Error('Cần địa chỉ HTTPS của trang giáo viên.');localStorage.setItem('bts-camera:url',url.href);shared?.set('bts-camera:url',url.href);
  const broker=await net.probe();if(tag!==session)return;if(broker<0)throw Error('Kiểm tra Internet rồi thử lại.');
- params=new URLSearchParams({r:net.id(18),k:net.b64u(net.rnd(32)),b:String(broker),pub});url.searchParams.set('bts','97');url.hash=params.toString();link=url.href;
+ params=new URLSearchParams({r:net.id(18),k:net.b64u(net.rnd(32)),b:String(broker),pub});url.searchParams.set('bts','98');url.hash=params.toString();link=url.href;
  pairBox=make('div');pairBox.className='dc-pair';const qr=window.qrcode(0,'M');qr.addData(link);qr.make();const box=make('div');box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});pairBox.append(make('strong','Quét bằng điện thoại giáo viên'),box,make('small','Đối chiếu mã trên điện thoại trước khi cho phép chiếu.'));stage.append(pairBox)}
  const secret=phone?await derive(params.get('pub')):null;
  const fingerprint=phone?await code(secret):'';
