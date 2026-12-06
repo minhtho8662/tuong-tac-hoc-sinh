@@ -246,16 +246,18 @@ var name=store(SK+':name')||store('bts-live:lastname')||'';
 var named=!!store(SK+':name');
 var S={state:null,answers:{},grades:{},race:null,raceRes:null,wait:0,online:false};
 
-var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok&&named)hello();if(err)fatal(err.message)}});
+var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){syncRoom();if(named)hello()}render();if(err)fatal(err.message)}});
 var PV=5;/* phiên bản giao thức của trang này */
-function hello(){net.toTeacher({t:'hello',sid:sid,name:name,pv:PV})}
+function syncRoom(){net.toTeacher({t:'sync',sid:sid})}
+ setInterval(function(){if(S.online&&!S.state)syncRoom()},3000);
+ function hello(){net.toTeacher({t:'hello',sid:sid,name:name,pv:PV})}
 setInterval(function(){if(S.online&&named)net.toTeacher({t:'ping',sid:sid,name:name})},20000);
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online&&named)hello()});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online){syncRoom();if(named)hello()}});
 
 function fatal(msg){$app.innerHTML='';$app.appendChild(h('div',{class:'card'},h('h2',null,'⚠ Không mở được'),h('p',null,msg)))}
 
 function onMsg(m,kind){
-  if(kind==='teacher'&&m.t==='state'){var old=S.state;S.state=m;if(m.mode==='race'&&m.race&&m.race.phase==='lobby'&&!(old&&old.race&&old.race.phase==='lobby')){S.race=null;S.raceRes=null;S.sentQ=null;S.wait=0;render.force=true}if(!old||old.mode!==m.mode||(old.poll&&old.poll.id)!==(m.poll&&m.poll.id)||!!(old.poll&&old.poll.reveal)!==!!(m.poll&&m.poll.reveal)||(old.poll&&old.poll.open)!==(m.poll&&m.poll.open)){render.force=true;if(old)vib(60)}if(m.mode!=='race'){S.race=null;S.raceRes=null}if(m.mode==='arena'&&m.arena){var oa=old&&old.arena;if(!oa||oa.round!==m.arena.round||oa.phase!==m.arena.phase){render.force=true;if(m.arena.phase==='q'){S.arDeadline=Date.now()+(m.arena.left||0);if(!oa||oa.round!==m.arena.round){S.arSent=null;S.draft=null}}if(m.arena.phase==='lobby'&&(!oa||oa.phase!=='lobby')){S.ar=null;S.arSent=null}}}render();return}
+  if((kind==='teacher'||kind==='direct')&&m.t==='state'){var old=S.state;S.state=m;if(m.mode==='race'&&m.race&&m.race.phase==='lobby'&&!(old&&old.race&&old.race.phase==='lobby')){S.race=null;S.raceRes=null;S.sentQ=null;S.wait=0;render.force=true}if(!old||old.mode!==m.mode||(old.poll&&old.poll.id)!==(m.poll&&m.poll.id)||!!(old.poll&&old.poll.reveal)!==!!(m.poll&&m.poll.reveal)||(old.poll&&old.poll.open)!==(m.poll&&m.poll.open)){render.force=true;if(old)vib(60)}if(m.mode!=='race'){S.race=null;S.raceRes=null}if(m.mode==='arena'&&m.arena){var oa=old&&old.arena;if(!oa||oa.round!==m.arena.round||oa.phase!==m.arena.phase){render.force=true;if(m.arena.phase==='q'){S.arDeadline=Date.now()+(m.arena.left||0);if(!oa||oa.round!==m.arena.round){S.arSent=null;S.draft=null}}if(m.arena.phase==='lobby'&&(!oa||oa.phase!=='lobby')){S.ar=null;S.arSent=null}}}render();return}
   if(kind!=='direct')return;
   if(m.t==='ack'){var A=S.answers[m.pid]=S.answers[m.pid]||{};if((m.n||0)===(A.n||0))A.ack=true;A.sent=A.sent||{};A.sent[m.n||0]=1;render()}
   else if(m.t==='rq'){S.race=m;if(S.raceRes&&!S.raceRes.ok){}else S.raceRes=S.raceRes&&S.raceRes.ok?S.raceRes:null;render.force=true;render()}
