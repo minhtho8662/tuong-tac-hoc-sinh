@@ -246,10 +246,10 @@ var name=store(SK+':name')||store('bts-live:lastname')||'';
 var named=!!store(SK+':name');
 var S={state:null,answers:{},grades:{},race:null,raceRes:null,wait:0,online:false};
 
-var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){syncRoom();if(named)hello()}render();if(err)fatal(err.message)}});
+var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){if(named)hello();else syncRoom()}render();if(err)fatal(err.message)}});
 var PV=5;/* phiên bản giao thức của trang này */
 function syncRoom(){net.toTeacher({t:'sync',sid:sid})}
- setInterval(function(){if(S.online&&!S.state)syncRoom()},3000);
+ setInterval(function(){if(S.online&&!S.state)syncRoom()},1200);
  function hello(){net.toTeacher({t:'hello',sid:sid,name:name,pv:PV})}
 setInterval(function(){if(S.online&&named)net.toTeacher({t:'ping',sid:sid,name:name})},20000);
 document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online){syncRoom();if(named)hello()}});
@@ -319,7 +319,7 @@ function pollScreen(p){
   var grp=null;if(p.group&&(p.kind==='text'||p.kind==='tln')){grp=h('input',{type:'text',maxlength:'40',placeholder:'Tên nhóm (ví dụ: Nhóm 3)',value:store('bts-live:group')||'',disabled:locked?true:null,oninput:function(){store('bts-live:group',grp.value)}});c.appendChild(h('div',{style:'margin:4px 0 12px'},h('div',{class:'mute',style:'margin-bottom:4px'},'👥 Bài của nhóm – ghi tên nhóm'),grp))}
   var send=function(v,extra){if(grp&&!grp.value.trim()){grp.classList.add('shake');grp.focus();setTimeout(function(){grp.classList.remove('shake')},400);return}a.v=v;a.ack=false;if(extra)a.img=extra;var wire=v;
     /* ảnh nét (máy thầy bản mới): gửi thành nhiều mảnh nhỏ cho vừa giới hạn máy chủ chuyển tiếp */
-    if(v&&v.img&&v.img.length>140000&&S.state&&S.state.pv>=5){var id=BTSNet.id(8),CH=90000,of=Math.ceil(v.img.length/CH);for(var ci=0;ci<of;ci++)net.toTeacher({t:'imgc',sid:sid,name:name,pid:p.id,id:id,i:ci,of:of,d:v.img.slice(ci*CH,(ci+1)*CH)});wire={text:v.text,img:'@'+id}}
+    if(v&&v.img&&v.img.length>60000&&S.state&&S.state.pv>=5){var id=BTSNet.id(8),CH=30000,of=Math.ceil(v.img.length/CH);for(var ci=0;ci<of;ci++)net.toTeacher({t:'imgc',sid:sid,name:name,pid:p.id,id:id,i:ci,of:of,d:v.img.slice(ci*CH,(ci+1)*CH)});wire={text:v.text,img:'@'+id}}
     net.toTeacher({t:'ans',sid:sid,name:name,pid:p.id,v:wire,n:a.n||0,g:grp?grp.value.trim():undefined,img:extra||undefined});vib(30);render.force=true;render()};
   if(p.kind==='tn'){
     var wide=!!(p.opts&&p.opts.length);
@@ -371,7 +371,7 @@ function pollScreen(p){
     $app.appendChild(gc)});
 }
 /* thu nhỏ ảnh để gửi nhanh qua mạng */
-function shrink(f,hi){return new Promise(function(res,rej){var img=new Image();img.onload=function(){var limit=hi?1500000:170000,dim=hi?2200:1100,q=hi?.86:.62,out='';for(var k=0;k<6;k++){var s=Math.min(1,dim/Math.max(img.width,img.height));var cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);var x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(img,0,0,cv.width,cv.height);out=cv.toDataURL('image/jpeg',q);if(out.length<limit)break;dim*=.8;q=Math.max(.4,q-.06)}URL.revokeObjectURL(img.src);res(out)};img.onerror=rej;img.src=URL.createObjectURL(f)})}
+function shrink(f,hi){return new Promise(function(res,rej){var img=new Image();img.onload=function(){var limit=hi?650000:170000,dim=hi?1800:1100,q=hi?.76:.62,out='';for(var k=0;k<6;k++){var s=Math.min(1,dim/Math.max(img.width,img.height));var cv=document.createElement('canvas');cv.width=Math.round(img.width*s);cv.height=Math.round(img.height*s);var x=cv.getContext('2d');x.fillStyle='#fff';x.fillRect(0,0,cv.width,cv.height);x.drawImage(img,0,0,cv.width,cv.height);out=cv.toDataURL('image/jpeg',q);if(out.length<limit)break;dim*=.8;q=Math.max(.4,q-.06)}URL.revokeObjectURL(img.src);res(out)};img.onerror=rej;img.src=URL.createObjectURL(f)})}
 
 function raceScreen(st){
   var r=st.race||{};var c=h('div',{class:'card'});
