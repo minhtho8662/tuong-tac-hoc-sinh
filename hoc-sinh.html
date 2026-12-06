@@ -263,6 +263,7 @@ function onMsg(m,kind){
   else if(m.t==='rq'){S.race=m;if(S.raceRes&&!S.raceRes.ok){}else S.raceRes=S.raceRes&&S.raceRes.ok?S.raceRes:null;render.force=true;render()}
   else if(m.t==='rr'&&m.lobby){S.hero=m.hero;S.heroNo=m.heroNo;render.force=true;render()}
   else if(m.t==='rr'){if(m.hero){S.hero=m.hero;S.heroNo=m.heroNo}S.raceRes=m;render.force=true;if(m.ok)vib(40);else vib([60,40,60]);if(m.wait){S.wait=Date.now()+m.wait*1000}render();if(m.wait)tick()}
+  else if(m.t==='cooldown'&&S.state?.arena?.round===m.r){S.arSent=null;S.lockEnd=Date.now()+m.ms;S.lockRound=m.r;render.force=true;render()}
   else if(m.t==='ar'){var prev=S.ar||{};S.ar=m;if(m.sent)S.arSent=m.r;if(m.reveal&&!prev.reveal||m.reveal&&prev.r!==m.r)vib(m.ok?40:[80,50,80]);render.force=true;render()}
   else if(m.t==='gr'){(S.grades[m.pid]=S.grades[m.pid]||{})[m.n||0]=m;vib([40,30,40]);render.force=true;render()}
   else if(m.t==='kick'){named=false;store(SK+':name','');render()}
@@ -380,7 +381,7 @@ function raceScreen(st){
   c.appendChild(h('div',{class:'track'},h('i',{style:'width:'+Math.round(100*pos/goal)+'%'})));
   c.appendChild(h('p',{class:'mute',style:'margin:0'},'Đã đi '+pos+'/'+goal+' bước · cần '+goal+' bước để '+verb));
   $app.appendChild(c);
-  if(r.phase==='lobby'){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'🧭'),h('h2',null,'Sẵn sàng!'),h('p',{class:'mute'},'Chờ thầy cô bấm Bắt đầu. Trả lời đúng để tiến một bước, trả lời sai phải chờ vài giây.')));return}
+  if(r.phase==='lobby'){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'🧭'),h('h2',null,'Sẵn sàng!'),h('p',{class:'mute'},'Chờ thầy cô bấm Bắt đầu. Mỗi câu đúng giúp em tiến một bước.')));return}
   if(r.phase==='done'||(res&&res.done)){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},res&&res.done?'💎':'🏁'),h('h2',null,res&&res.done?'Em đã '+verb+'!':'Trò chơi đã kết thúc'),res&&res.rank?h('p',{style:'font-size:22px;font-weight:800;text-align:center'},'Hạng '+res.rank):null));return}
   if(S.wait>Date.now()){$app.appendChild(h('div',{class:'card'},h('div',{class:'status bad'},'😢 Chưa đúng'+(res&&res.ans?' — đáp án: '+res.ans:'')),h('div',{class:'big'},Math.ceil((S.wait-Date.now())/1000)+'s'),h('p',{class:'mute',style:'text-align:center'},'Chờ một chút rồi làm câu tiếp theo…')));return}
   if(!q){$app.appendChild(h('div',{class:'card'},h('h2',null,'Đang lấy câu hỏi…')));if(!raceScreen.asked||Date.now()-raceScreen.asked>4000){raceScreen.asked=Date.now();net.toTeacher({t:'race',sid:sid,name:name,want:1})}return}
@@ -413,14 +414,17 @@ function arenaScreen(st){
   if(a.phase!=='lobby')hd.appendChild(h('p',{class:'mute',style:'margin:0'},'👥 Còn '+(a.alive||0)+'/'+(a.n||0)+' đấu thủ trên sàn · câu '+(a.round||0)+'/'+(a.total||0)));
   $app.appendChild(hd);
   var out=me.r!=null&&me.alive===false;
-  if(a.phase==='lobby'){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'🛡'),h('h2',null,'Sẵn sàng vào đấu trường!'),h('p',{class:'mute'},'Mỗi câu hỏi có thời gian giới hạn. Trả lời sai hoặc không trả lời sẽ mất mạng, hết mạng thì rời sàn đấu. Hãy trụ lại đến cuối cùng!')));return}
+  if(a.phase==='lobby'){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'🛡'),h('h2',null,'Sẵn sàng vào đấu trường!'),h('p',{class:'mute'},a.wrongMode==='delay'?'Sai câu trước: chờ 3 giây ở câu sau.':a.wrongMode==='zero'?'Trả lời đúng được 1 điểm, sai được 0 điểm.':'Mỗi câu hỏi có thời gian giới hạn. Trả lời sai hoặc không trả lời sẽ mất mạng, hết mạng thì rời sàn đấu. Hãy trụ lại đến cuối cùng!')));return}
   if(a.phase==='done'||me.done){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},me.alive?'🏆':'🎖'),h('h2',null,me.alive?'Em đã trụ lại đến cuối!':'Đấu trường đã kết thúc'),me.place?h('p',{style:'font-size:22px;font-weight:800;text-align:center'},'Hạng '+me.place):null,me.right!=null?h('p',{class:'mute',style:'text-align:center'},'Số câu đúng: '+me.right):null));return}
   if(me.late){$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'👀'),h('h2',null,'Em vào khi đấu trường đã bắt đầu'),h('p',{class:'mute'},'Em theo dõi trên bảng nhé, ván sau sẽ được vào sàn.')));}
+  if(a.phase==='q'&&a.wrongMode==='delay'){
+    var until=Math.max(me.waitRound===a.round?(S.arDeadline||0)-(a.secs-3)*1000:0,S.lockRound===a.round?S.lockEnd:0),ms=until-Date.now();
+    if(ms>0){$app.appendChild(h('div',{class:'card'},'Chờ '+Math.ceil(ms/1000)+' giây để mở câu này.'));clearTimeout(S.coolTimer);S.coolTimer=setTimeout(function(){render.force=true;render()},Math.min(ms+10,500));return}}
   var qq=a.q;if(!qq){$app.appendChild(h('div',{class:'card'},h('h2',null,'Chờ câu hỏi…')));return}
   var qc=h('div',{class:'card'});
   if(a.phase==='reveal'){
     var r=(me.reveal&&me.r===a.round)?me:null;
-    if(r&&!me.late&&(me.alive||r.out))qc.appendChild(h('div',{class:'status '+(r.ok?'ok':'bad'),style:'margin:0 0 12px;font-size:20px'},r.ok?'🎉 Chính xác! Em vẫn trên sàn':r.mercy?'🛡 Cả sàn cùng sai, em vẫn được ở lại':r.out?'💥 Chưa đúng, em đã rời sàn đấu':(r.none?'⏰ Em chưa trả lời kịp':'😢 Chưa đúng')+' – mất 1 mạng'));
+    if(r&&!me.late&&(me.alive||r.out))qc.appendChild(h('div',{class:'status '+(r.ok?'ok':'bad'),style:'margin:0 0 12px;font-size:20px'},r.ok?'🎉 Chính xác! Em vẫn trên sàn':a.wrongMode==='delay'?'Chưa đúng · chờ 3 giây ở câu kế':a.wrongMode==='zero'?'Chưa đúng · 0 điểm':r.mercy?'🛡 Cả sàn cùng sai, em vẫn được ở lại':r.out?'💥 Chưa đúng, em đã rời sàn đấu':(r.none?'⏰ Em chưa trả lời kịp':'😢 Chưa đúng')+' – mất 1 mạng'));
     else if(out)qc.appendChild(h('div',{class:'status info',style:'margin:0 0 12px'},'👀 Em đang xem (đã rời sàn)'));
   }else if(out)qc.appendChild(h('div',{class:'status info',style:'margin:0 0 12px'},'👀 Em đang xem (đã rời sàn), cứ thử sức nhé!'));
   var top=h('div',{style:'display:flex;justify-content:space-between;align-items:center'},h('h2',{style:'margin:0'},'Câu '+a.round),a.phase==='q'?h('span',{id:'arcd',class:'arcd'},Math.max(0,Math.ceil(((S.arDeadline||0)-Date.now())/1000))+'s'):null);
