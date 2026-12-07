@@ -437,7 +437,7 @@ var named=!!store(SK+':name');
 var S={state:null,answers:{},grades:{},race:null,raceRes:null,wait:0,online:false};
 
 var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){if(named)hello();else syncRoom()}render();if(err)fatal(err.message)}});
-var PV=7;
+var PV=8;/* 8 (bản 112): gửi lại đáp án Đấu trường khi chưa có xác nhận, báo sai ngay khi kết quả gộp vào câu mới */
 const raceBank=new Map();
 let pendingRace=null;
 function sendRaceAnswer(q,v){
@@ -491,7 +491,7 @@ function onMsg(m,kind){
     if(m.game && m.game===S.race?.game && m.i===S.race.i)return;
     const q=m.q||raceBank.get(m.game)?.get(m.ref);
     if(!q){net.toTeacher({t:'race',sid,name,want:1,full:1});return}
-    if(m.result){S.raceRes=m.result;if(m.result.ok && S.race?.i!==m.i)vib(35)}
+    if(m.result){S.raceRes=m.result;if(S.race?.i!==m.i){if(m.result.ok)vib(35);else{vib([60,40,60]);S.flashWrong=Date.now()}}}
     if(pendingRace && (m.i!==pendingRace.qi || m.game!==pendingRace.game))pendingRace=null;
     S.race=Object.assign({},m,{q});if(S.raceRes&&!S.raceRes.ok){}else S.raceRes=S.raceRes&&S.raceRes.ok?S.raceRes:null;render.force=true;render()}
   else if(m.t==='rr'&&m.lobby){S.hero=m.hero;S.heroNo=m.heroNo;render.force=true;render()}
@@ -624,6 +624,7 @@ function raceScreen(st){
   if(!q){$app.appendChild(h('div',{class:'card'},h('h2',null,'Đang lấy câu hỏi…')));if(!raceScreen.asked||Date.now()-raceScreen.asked>4000){raceScreen.asked=Date.now();net.toTeacher({t:'race',sid:sid,name:name,want:1})}return}
   var qq=q.q,qc=h('div',{class:'card'});
   if(res&&res.ok&&res.qi!==q.i)qc.appendChild(h('div',{class:'status ok',style:'margin:0 0 12px'},'🎉 Đúng rồi! Tiến 1 bước'));
+  else if(S.flashWrong&&Date.now()-S.flashWrong<4000)qc.appendChild(h('div',{class:'status bad',style:'margin:0 0 12px'},'😢 Câu vừa rồi chưa đúng – làm tiếp câu này nhé'));
   qc.appendChild(h('h2',null,'Câu '+(q.n||'')));
   qc.appendChild(h('div',{class:'q',html:qq.question}));
   var sent=S.sentQ===q.i;
@@ -642,6 +643,8 @@ function raceScreen(st){
   }
   $app.appendChild(qc);
 }
+/* Đấu trường: chưa thấy thầy cô xác nhận đã nhận đáp án thì gửi lại (mạng chập chờn, máy chủ chuyển tiếp làm rơi tin) */
+setInterval(function(){var o=S.arOut,a=S.state&&S.state.arena;if(!o||!S.online||!a||a.phase!=='q'||a.round!==o.r){return}if(S.ar&&S.ar.sent&&S.ar.r===o.r){S.arOut=null;return}if(Date.now()-o.at>2200){o.at=Date.now();net.toTeacher(o)}},700);
 var arCdT=setInterval(function(){var el=document.getElementById('arcd');if(!el)return;var s=Math.max(0,Math.ceil(((S.arDeadline||0)-Date.now())/1000));el.textContent=s+'s';el.className='arcd'+(s<=5?' low':'')},250);
 function arenaScreen(st){
   var a=st.arena||{},me=S.ar||{};
@@ -670,7 +673,7 @@ function arenaScreen(st){
   var key=a.reveal?a.reveal.ans:null;
   var can=a.phase==='q'&&!out&&!me.late&&S.arSent!==a.round&&(S.arDeadline||0)>Date.now()-1500;
   var sent=S.arSent===a.round;
-  var submit=function(v){if(!can)return;S.arSent=a.round;S.arPick={r:a.round,v:v};net.toTeacher({t:'arena',sid:sid,name:name,r:a.round,v:v});vib(30);render.force=true;render()};
+  var submit=function(v){if(!can)return;S.arSent=a.round;S.arPick={r:a.round,v:v};S.arOut={t:'arena',sid:sid,name:name,r:a.round,v:v,at:Date.now()};net.toTeacher(S.arOut);vib(30);render.force=true;render()};
   var pick=S.arPick&&S.arPick.r===a.round?S.arPick.v:null;
   if(qq.kind==='ds'){
     var cur=(S.draft&&S.draft.i===a.round?S.draft.v:(pick||'')).split('');var n=qq.options.length;var g=h('div',{class:'tf'});
