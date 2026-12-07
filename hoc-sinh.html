@@ -437,7 +437,20 @@ var named=!!store(SK+':name');
 var S={state:null,answers:{},grades:{},race:null,raceRes:null,wait:0,online:false};
 
 var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){if(named)hello();else syncRoom()}render();if(err)fatal(err.message)}});
-var PV=6;
+var PV=7;
+const raceBank=new Map();
+let pendingRace=null;
+function sendRaceAnswer(q,v){
+  pendingRace={t:'race',sid,name,qi:q.i,v,game:q.game};
+  net.toTeacher(pendingRace);
+}
+setInterval(()=>{
+ if(!S.online || S.state?.mode!=='race'||S.state.race?.phase!=='run')return;
+ if(pendingRace && S.race?.i===pendingRace.qi)net.toTeacher(pendingRace);
+ else if(S.sentQ && S.sentQ===S.race?.i && S.wait<=Date.now() && !S.raceRes?.done)
+   net.toTeacher({t:'race',sid,name,want:1});
+ else if(!S.race)net.toTeacher({t:'race',sid,name,want:1});
+},1800+Math.random()*500);
 const receivedImages=new Map(), parts=new Map(), requested=new Map();
 function attachAsset(img){
   const id=img.dataset.liveImage;if(receivedImages.has(id)){img.src=receivedImages.get(id);return}
@@ -462,13 +475,30 @@ document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.o
 function fatal(msg){$app.innerHTML='';$app.appendChild(h('div',{class:'card'},h('h2',null,'⚠ Không mở được'),h('p',null,msg)))}
 
 function onMsg(m,kind){
+  if((kind==='teacher'||kind==='direct') && m.t==='raceBank'){
+    if(!m.game || !Array.isArray(m.items))return;
+    if(!raceBank.has(m.game)){if(raceBank.size>=3)raceBank.delete(raceBank.keys().next().value);raceBank.set(m.game,new Map())}
+    const bank=raceBank.get(m.game);
+    for(const [i,q] of m.items)bank.set(i,q);
+    net.toTeacher({t:'bankAck',game:m.game,sid,ids:m.items.map(pair=>pair[0])});return;
+  }
   if(kind==='teacher' && m.t==='imagePart'){imagePart(m);return}
-  if((kind==='teacher'||kind==='direct')&&m.t==='state'){var old=S.state;S.state=m;if(m.mode==='race'&&m.race&&m.race.phase==='lobby'&&!(old&&old.race&&old.race.phase==='lobby')){S.race=null;S.raceRes=null;S.sentQ=null;S.wait=0;render.force=true}if(!old||old.mode!==m.mode||(old.poll&&old.poll.id)!==(m.poll&&m.poll.id)||!!(old.poll&&old.poll.reveal)!==!!(m.poll&&m.poll.reveal)||(old.poll&&old.poll.open)!==(m.poll&&m.poll.open)){render.force=true;if(old)vib(60)}if(m.mode!=='race'){S.race=null;S.raceRes=null}if(m.mode==='arena'&&m.arena){var oa=old&&old.arena;if(!oa||oa.round!==m.arena.round||oa.phase!==m.arena.phase){render.force=true;if(m.arena.phase==='q'){S.arDeadline=Date.now()+(m.arena.left||0);if(!oa||oa.round!==m.arena.round){S.arSent=null;S.draft=null}}if(m.arena.phase==='lobby'&&(!oa||oa.phase!=='lobby')){S.ar=null;S.arSent=null}}}render();return}
+  if((kind==='teacher'||kind==='direct')&&m.t==='state'){var old=S.state;if(old && m.ts && old.ts>m.ts)return;S.state=m;if(m.mode==='race'&&m.race&&m.race.phase==='lobby'&&!(old&&old.race&&old.race.phase==='lobby')){S.race=null;S.raceRes=null;S.sentQ=null;pendingRace=null;S.wait=0;render.force=true}if(!old||old.mode!==m.mode||(old.poll&&old.poll.id)!==(m.poll&&m.poll.id)||!!(old.poll&&old.poll.reveal)!==!!(m.poll&&m.poll.reveal)||(old.poll&&old.poll.open)!==(m.poll&&m.poll.open)){render.force=true;if(old)vib(60)}if(m.mode!=='race'){S.race=null;S.raceRes=null}if(m.mode==='arena'&&m.arena){var oa=old&&old.arena;if(!oa||oa.round!==m.arena.round||oa.phase!==m.arena.phase){render.force=true;if(m.arena.phase==='q'){S.arDeadline=Date.now()+(m.arena.left||0);if(!oa||oa.round!==m.arena.round){S.arSent=null;S.draft=null}}if(m.arena.phase==='lobby'&&(!oa||oa.phase!=='lobby')){S.ar=null;S.arSent=null}}}render();return}
   if(kind!=='direct')return;
   if(m.t==='ack'){var A=S.answers[m.pid]=S.answers[m.pid]||{};if((m.n||0)===(A.n||0))A.ack=true;A.sent=A.sent||{};A.sent[m.n||0]=1;render()}
-  else if(m.t==='rq'){S.race=m;if(S.raceRes&&!S.raceRes.ok){}else S.raceRes=S.raceRes&&S.raceRes.ok?S.raceRes:null;render.force=true;render()}
+  else if(m.t==='rq'){if(m.game && S.race?.game===m.game && m.n<S.race.n)return;
+    if(m.game && S.state?.race?.game && m.game!==S.state.race.game)return;
+    if(m.game && m.game===S.race?.game && m.i===S.race.i)return;
+    const q=m.q||raceBank.get(m.game)?.get(m.ref);
+    if(!q){net.toTeacher({t:'race',sid,name,want:1,full:1});return}
+    if(m.result){S.raceRes=m.result;if(m.result.ok && S.race?.i!==m.i)vib(35)}
+    if(pendingRace && (m.i!==pendingRace.qi || m.game!==pendingRace.game))pendingRace=null;
+    S.race=Object.assign({},m,{q});if(S.raceRes&&!S.raceRes.ok){}else S.raceRes=S.raceRes&&S.raceRes.ok?S.raceRes:null;render.force=true;render()}
   else if(m.t==='rr'&&m.lobby){S.hero=m.hero;S.heroNo=m.heroNo;render.force=true;render()}
-  else if(m.t==='rr'){if(m.hero){S.hero=m.hero;S.heroNo=m.heroNo}S.raceRes=m;render.force=true;if(m.ok)vib(40);else vib([60,40,60]);if(m.wait){S.wait=Date.now()+m.wait*1000}render();if(m.wait)tick()}
+  else if(m.t==='rr'){if(m.game && S.state?.race?.game && m.game!==S.state.race.game)return;
+    if(m.qi && S.race && m.qi!==S.race.i)return;
+    if(pendingRace?.qi===m.qi)pendingRace=null;
+    if(m.hero){S.hero=m.hero;S.heroNo=m.heroNo}S.raceRes=m;render.force=true;if(m.ok)vib(40);else vib([60,40,60]);if(m.wait){S.wait=Date.now()+m.wait*1000}render();if(m.wait)tick()}
   else if(m.t==='cooldown'&&S.state?.arena?.round===m.r){S.arSent=null;S.lockEnd=Date.now()+m.ms;S.lockRound=m.r;render.force=true;render()}
   else if(m.t==='ar'){var prev=S.ar||{};S.ar=m;if(m.sent)S.arSent=m.r;if(m.reveal&&!prev.reveal||m.reveal&&prev.r!==m.r)vib(m.ok?40:[80,50,80]);render.force=true;render()}
   else if(m.t==='gr'){(S.grades[m.pid]=S.grades[m.pid]||{})[m.n||0]=m;vib([40,30,40]);render.force=true;render()}
@@ -597,7 +627,7 @@ function raceScreen(st){
   qc.appendChild(h('h2',null,'Câu '+(q.n||'')));
   qc.appendChild(h('div',{class:'q',html:qq.question}));
   var sent=S.sentQ===q.i;
-  var submit=function(v){if(sent)return;S.sentQ=q.i;net.toTeacher({t:'race',sid:sid,name:name,qi:q.i,v:v});vib(30);render.force=true;render()};
+  var submit=function(v){if(sent)return;S.sentQ=q.i;sendRaceAnswer(q,v);vib(30);render.force=true;render()};
   if(qq.kind==='ds'){
     var cur=(S.draft&&S.draft.i===q.i?S.draft.v:'').split('');var n=qq.options.length;var g=h('div',{class:'tf'});
     qq.options.forEach(function(o,j){g.appendChild(h('span',{class:'l'},'abcdefgh'[j]+')'));g.appendChild(h('div',{style:'grid-column:2/4',class:'q',html:o}));g.appendChild(h('span'));
