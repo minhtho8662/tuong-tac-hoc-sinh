@@ -5,9 +5,6 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <title>Bảng Toán Số · Học sinh</title>
-<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js"></script>
 <style>
 :root{--bg:#eef2ff;--card:#fff;--ink:#1e1b4b;--mute:#64748b;--pri:#4f46e5;--ok:#16a34a;--bad:#dc2626;--line:#e2e8f0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -75,7 +72,7 @@ button:disabled{opacity:.5}
 
 /* Biểu tượng phóng to tinh tế, không che khuất nội dung ảnh */
 .q-img-box{position:relative;display:inline-flex;flex-direction:column;align-items:flex-end;max-width:100%;margin:4px 0}
-.q-img-zoom{margin-top:-14px;margin-right:4px;z-index:2;height:24px;padding:0 8px;border-radius:999px;background:rgba(30,41,59,.68);backdrop-filter:blur(2px);color:#fff;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.65)}
+.q-img-zoom{margin-top:3px;margin-right:4px;z-index:2;height:24px;padding:0 8px;border-radius:999px;background:rgba(30,41,59,.68);backdrop-filter:blur(2px);color:#fff;font-size:11.5px;font-weight:600;display:inline-flex;align-items:center;gap:3px;box-shadow:0 1px 4px rgba(0,0,0,.25);border:1px solid rgba(255,255,255,.65)}
 .q-img-zoom:active{transform:scale(.94)}
 
 /* Cửa sổ xem ảnh vừa đủ để quan sát cả nội dung câu hỏi, mặc định phóng to 1.5x */
@@ -316,7 +313,7 @@ function enhanceContent(root){
   }catch(e){}
 
   /* 2. Khôi phục chỉ số mũ cho hàm lượng giác/logarit nếu bị dính liền */
-  fixTrigExponents(root);
+  // Preserve the source notation, including sin2x.
 
   /* 3. Bọc bảng tần số / bảng số liệu vào khung cuộn ngang & khôi phục đường viền */
   root.querySelectorAll('table').forEach(function(tbl){
@@ -329,6 +326,7 @@ function enhanceContent(root){
 
   /* 4. Đính biểu tượng phóng to gọn gàng ở mép dưới ảnh để không che nội dung ảnh gốc */
   root.querySelectorAll('img').forEach(function(img){
+    if(img.dataset.liveImage)attachAsset(img);
     if(img.closest('.q-img-box'))return;
     var wrap=document.createElement('span');
     wrap.className='q-img-box';
@@ -338,7 +336,7 @@ function enhanceContent(root){
     btn.type='button';
     btn.className='q-img-zoom';
     btn.title='Phóng to ảnh (1,5x)';
-    btn.textContent='🔍 Phóng to';
+    btn.setAttribute('aria-label','Phóng to ảnh 1,5 lần');btn.textContent='⤢';
     btn.onclick=function(ev){ev.preventDefault();ev.stopPropagation();openLightbox(img)};
     wrap.appendChild(btn);
   });
@@ -439,16 +437,32 @@ var named=!!store(SK+':name');
 var S={state:null,answers:{},grades:{},race:null,raceRes:null,wait:0,online:false};
 
 var net=new BTSNet.Room({room:room,key:key,broker:broker,me:sid,onMsg:onMsg,onState:function(ok,was,err){S.online=ok;$dot.classList.toggle('on',ok);if(ok){if(named)hello();else syncRoom()}render();if(err)fatal(err.message)}});
-var PV=5;
+var PV=6;
+const receivedImages=new Map(), parts=new Map(), requested=new Map();
+function attachAsset(img){
+  const id=img.dataset.liveImage;if(receivedImages.has(id)){img.src=receivedImages.get(id);return}
+  img.alt=img.alt||'Đang tải hình…';
+  if(Date.now()-(requested.get(id)||0)>2000 && net){requested.set(id,Date.now());net.toTeacher({t:'imageRequest',sid,id})}
+}
+setInterval(()=>{if(S.online)document.querySelectorAll('img[data-live-image]:not([src])').forEach(attachAsset)},2600);
+function imagePart(m){
+  if(receivedImages.has(m.id)||!Number.isInteger(m.total)||m.total<1||m.total>5000||!Number.isInteger(m.i)||m.i<0||m.i>=m.total||typeof m.data!=='string')return;
+  let p=parts.get(m.id);if(!p){p=new Map();parts.set(m.id,p)}
+  p.set(m.i,m.data);if(p.size!==m.total)return;
+  const src=Array.from({length:m.total},(_,i)=>p.get(i)).join('');parts.delete(m.id);
+  if(!src.startsWith('data:image/'))return;
+  receivedImages.set(m.id,src);document.querySelectorAll('img[data-live-image]').forEach(im=>{if(im.dataset.liveImage===m.id)im.src=src});
+}
 function syncRoom(){net.toTeacher({t:'sync',sid:sid})}
-setInterval(function(){if(S.online&&!S.state)syncRoom()},1200);
+setInterval(function(){if(S.online&&!S.state)syncRoom()},2200+Math.random()*900);
 function hello(){net.toTeacher({t:'hello',sid:sid,name:name,pv:PV})}
 setInterval(function(){if(S.online&&named)net.toTeacher({t:'ping',sid:sid,name:name})},20000);
-document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online){syncRoom();if(named)hello()}});
+document.addEventListener('visibilitychange',function(){if(!document.hidden&&S.online){if(named)hello();else syncRoom()}});
 
 function fatal(msg){$app.innerHTML='';$app.appendChild(h('div',{class:'card'},h('h2',null,'⚠ Không mở được'),h('p',null,msg)))}
 
 function onMsg(m,kind){
+  if(kind==='teacher' && m.t==='imagePart'){imagePart(m);return}
   if((kind==='teacher'||kind==='direct')&&m.t==='state'){var old=S.state;S.state=m;if(m.mode==='race'&&m.race&&m.race.phase==='lobby'&&!(old&&old.race&&old.race.phase==='lobby')){S.race=null;S.raceRes=null;S.sentQ=null;S.wait=0;render.force=true}if(!old||old.mode!==m.mode||(old.poll&&old.poll.id)!==(m.poll&&m.poll.id)||!!(old.poll&&old.poll.reveal)!==!!(m.poll&&m.poll.reveal)||(old.poll&&old.poll.open)!==(m.poll&&m.poll.open)){render.force=true;if(old)vib(60)}if(m.mode!=='race'){S.race=null;S.raceRes=null}if(m.mode==='arena'&&m.arena){var oa=old&&old.arena;if(!oa||oa.round!==m.arena.round||oa.phase!==m.arena.phase){render.force=true;if(m.arena.phase==='q'){S.arDeadline=Date.now()+(m.arena.left||0);if(!oa||oa.round!==m.arena.round){S.arSent=null;S.draft=null}}if(m.arena.phase==='lobby'&&(!oa||oa.phase!=='lobby')){S.ar=null;S.arSent=null}}}render();return}
   if(kind!=='direct')return;
   if(m.t==='ack'){var A=S.answers[m.pid]=S.answers[m.pid]||{};if((m.n||0)===(A.n||0))A.ack=true;A.sent=A.sent||{};A.sent[m.n||0]=1;render()}
