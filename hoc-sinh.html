@@ -43,11 +43,13 @@ button:disabled{opacity:.5}
 .tf button.sel{border-color:var(--pri);background:#eef2ff}
 .tf button.right{border-color:var(--ok);background:#dcfce7}
 .tf button.wrong{border-color:var(--bad);background:#fee2e2}
-.q{font-size:18px;line-height:1.55;overflow-x:auto}
+.q{font-size:18px;line-height:1.65;overflow-x:auto}
 .q img{max-width:100%;height:auto;display:block;border-radius:8px}
 
-/* Đồng bộ công thức toán MathML & KaTeX */
-.q math,.opt math{font-size:1.12em;white-space:nowrap;font-family:"Cambria Math","STIX Two Math","Latin Modern Math",serif}
+/* Đồng bộ công thức toán MathML, thẻ sup/sub & KaTeX */
+.q math,.opt math{font-size:1.14em;white-space:nowrap;font-family:"Cambria Math","STIX Two Math","Latin Modern Math",serif}
+.q sup,.opt sup{font-size:0.74em;line-height:0;position:relative;vertical-align:baseline;top:-0.52em;font-weight:600}
+.q sub,.opt sub{font-size:0.74em;line-height:0;position:relative;vertical-align:baseline;bottom:-0.25em}
 .katex{font-size:1.08em!important}
 .katex-display{overflow-x:auto;overflow-y:hidden;padding:4px 0;margin:6px 0!important}
 
@@ -246,13 +248,57 @@ var $app=document.getElementById('app'),$dot=document.getElementById('dot'),$who
 function h(tag,attrs){var e=document.createElement(tag);if(attrs)for(var k in attrs){var v=attrs[k];if(v==null||v===false)continue;if(k==='class')e.className=v;else if(k==='text')e.textContent=v;else if(k==='html'){e.innerHTML=clean(v);enhanceContent(e)}else if(k.slice(0,2)==='on')e.addEventListener(k.slice(2),v);else e.setAttribute(k,v===true?'':v)}for(var i=2;i<arguments.length;i++){var c=arguments[i];if(c==null||c===false)continue;if(Array.isArray(c))c.forEach(function(x){if(x!=null)e.appendChild(typeof x==='string'?document.createTextNode(x):x)});else e.appendChild(typeof c==='string'?document.createTextNode(c):c)}return e}
 
 function clean(html){
-  var doc=new DOMParser().parseFromString('<div>'+String(html||'')+'</div>','text/html');
+  var raw=String(html||'');
+  var doc=new DOMParser().parseFromString(raw,'text/html');
   doc.querySelectorAll('script,style,iframe,object,embed,link,meta,form,input,button,textarea,select').forEach(function(n){n.remove()});
   doc.querySelectorAll('*').forEach(function(n){[].slice.call(n.attributes).forEach(function(a){var nm=a.name.toLowerCase(),v=String(a.value).trim().toLowerCase();if(nm.slice(0,2)==='on'||((nm==='href'||nm==='src'||nm==='xlink:href')&&!(v.indexOf('data:image/')===0||v.indexOf('https:')===0)))n.removeAttribute(a.name)})});
-  return doc.body.firstChild.innerHTML;
+  return doc.body.innerHTML;
 }
 
-/* Nâng cấp nội dung HTML: Đồng bộ KaTeX, bọc khung bảng tần số/số liệu có cuộn ngang, và đính nút phóng to tinh tế dưới góc ảnh */
+/* Chuẩn hóa các biểu thức lượng giác bị mất thẻ mũ khi chuyển từ Word/MathML sang HTML thuần */
+function fixTrigExponents(root){
+  var walker=document.createTreeWalker(root,NodeFilter.SHOW_TEXT,null,false);
+  var nodes=[],n;
+  while((n=walker.nextNode())){
+    if(n.parentElement&&n.parentElement.closest('math,script,style,.katex'))continue;
+    if(/\b(sin|cos|tan|cot|arcsin|arccos|arctan|lg|ln)(\d+)([a-zA-Zα-ωΑ-Ω(])/i.test(n.nodeValue)){
+      nodes.push(n);
+    }
+  }
+  nodes.forEach(function(tn){
+    var frag=document.createDocumentFragment();
+    var txt=tn.nodeValue;
+    var re=/\b(sin|cos|tan|cot|arcsin|arccos|arctan|lg|ln)(\d+)([a-zA-Zα-ωΑ-Ω(])/gi;
+    var last=0,m;
+    while((m=re.exec(txt))!==null){
+      if(m.index>last)frag.appendChild(document.createTextNode(txt.slice(last,m.index)));
+      frag.appendChild(document.createTextNode(m[1]));
+      var sup=document.createElement('sup');
+      sup.textContent=m[2];
+      frag.appendChild(sup);
+      frag.appendChild(document.createTextNode(m[3]));
+      last=re.lastIndex;
+    }
+    if(last<txt.length)frag.appendChild(document.createTextNode(txt.slice(last)));
+    tn.parentNode.replaceChild(frag,tn);
+  });
+
+  /* Xử lý trường hợp <msup> bị trình duyệt hiểu nhầm thành thẻ HTML thường bên ngoài <math> */
+  root.querySelectorAll('msup').forEach(function(ms){
+    if(ms.closest('math'))return;
+    if(ms.children.length===2){
+      var base=ms.children[0].cloneNode(true);
+      var exp=document.createElement('sup');
+      exp.innerHTML=ms.children[1].innerHTML;
+      var span=document.createElement('span');
+      span.appendChild(base);
+      span.appendChild(exp);
+      ms.parentNode.replaceChild(span,ms);
+    }
+  });
+}
+
+/* Nâng cấp nội dung HTML: Đồng bộ KaTeX, sửa mũ lượng giác, bọc khung bảng tần số/số liệu có cuộn ngang, và đính nút phóng to */
 function enhanceContent(root){
   /* 1. Render công thức toán học nếu có ký hiệu LaTeX ($...$, $$...$$, \(...\), \[...\]) */
   try{
@@ -269,7 +315,10 @@ function enhanceContent(root){
     }
   }catch(e){}
 
-  /* 2. Bọc bảng tần số / bảng số liệu vào khung cuộn ngang & khôi phục đường viền */
+  /* 2. Khôi phục chỉ số mũ cho hàm lượng giác/logarit nếu bị dính liền */
+  fixTrigExponents(root);
+
+  /* 3. Bọc bảng tần số / bảng số liệu vào khung cuộn ngang & khôi phục đường viền */
   root.querySelectorAll('table').forEach(function(tbl){
     if(tbl.closest('.tbl-wrap'))return;
     var wrap=document.createElement('div');
@@ -278,7 +327,7 @@ function enhanceContent(root){
     wrap.appendChild(tbl);
   });
 
-  /* 3. Đính biểu tượng phóng to gọn gàng ở mép dưới ảnh để không che nội dung ảnh gốc */
+  /* 4. Đính biểu tượng phóng to gọn gàng ở mép dưới ảnh để không che nội dung ảnh gốc */
   root.querySelectorAll('img').forEach(function(img){
     if(img.closest('.q-img-box'))return;
     var wrap=document.createElement('span');
@@ -312,9 +361,7 @@ function openLightbox(sourceImg){
     pic.style.transform='translate('+tx+'px,'+ty+'px) scale('+scale+')';
   }
   function resetDefault(){
-    /* Mặc định phóng to gấp 1,5 lần kích thước ảnh gốc hiển thị ban đầu */
     var targetW=origW;
-    var nw=pic.naturalWidth||origW;
     pic.style.width=targetW+'px';
     pic.style.height='auto';
     scale=1.5;
