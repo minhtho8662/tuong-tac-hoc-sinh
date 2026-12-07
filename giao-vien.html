@@ -25,6 +25,10 @@
 
 /* nút 📷 mặc định ở góc dưới trái, không đè nút Thoát của trò chơi / cửa sổ */
 .dc-launch{top:auto;right:auto;left:12px;bottom:84px}
+
+/* bản 113 */
+.dc-app.dc-armed::after{content:'Bấm vào màn hình để chiếu toàn màn hình';position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);z-index:5;background:#0f172ae6;color:#fff;font:700 22px system-ui;padding:18px 26px;border-radius:16px;box-shadow:0 10px 30px #0008;pointer-events:none}
+.dc-phone .dc-lapfs{background:#fde68a!important}.dc-phone .dc-lapfs[aria-pressed=true]{background:#22c55e!important;color:#fff!important}
 </style></head><body><script>var BTSNet = (function () {
   'use strict';
   var BROKERS = [
@@ -194,6 +198,7 @@ function mount(){const fs=document.fullscreenElement;const target=fs&&fs!==root&
 mount();document.addEventListener('fullscreenchange',()=>{mount();if(!phone)fsBtn&&fsBtn.setAttribute('aria-pressed',String(document.fullscreenElement===root));requestDraw()});
 const bar=make('div');bar.className='dc-bar';const status=make('span');status.className='dc-status';const stage=make('div');stage.className='dc-stage';const canvas=make('canvas');stage.append(canvas);root.append(bar,stage);
 root.classList.add(phone?'dc-phone':'dc-laptop');
+let lapFs=null,lapFsOn=false,remoteFull=()=>{};
 function button(label,fn,parent=bar,icon){const b=make('button',icon||label);b.title=label;b.setAttribute('aria-label',label);b.onclick=fn;parent.append(b);return b}
 const notice=t=>{status.textContent=t;status.title=t};
 let pairing,live,session=0,link='',pairBox,peer='',keys,pub,params,locked=false,visible=false,fsBtn=null;
@@ -276,7 +281,7 @@ if(phone){
  button('Xoay phải 90°',()=>transform('rotate'),bar,'↻');button('Lật gương',()=>transform('mirror'),bar,'⇋');
  function mode(value){tool=value;for(const [b,k] of [[pen,'draw'],[pan,'pan'],[txt,'text'],[rubber,'erase'],[crop,'crop']])b.setAttribute('aria-pressed',String(tool===k))}mode('draw');
  const palette=make('input');palette.type='color';palette.value=color;palette.title='Màu bút';palette.oninput=()=>color=palette.value;bar.append(palette);
- button('Vừa khung',()=>{Object.assign(state,{zoom:1,x:.5,y:.5});changed()},bar,'⛶');button('Hoàn tác',()=>{state.marks.pop();changed()},bar,'↶');button('Điểm',()=>{const v=prompt('Điểm bài làm',state.score);if(v!==null){state.score=v.trim().slice(0,16);changed()}},bar,'Điểm');
+ button('Vừa khung',()=>{Object.assign(state,{zoom:1,x:.5,y:.5});changed()},bar,'⊡');lapFs=button('Bật / tắt toàn màn hình trên laptop',()=>{if(!live?.online){notice('Đang chờ kết nối laptop');return}send({t:'fs',on:!lapFsOn});notice(lapFsOn?'Đang thoát toàn màn hình laptop…':'Đang bật toàn màn hình laptop…')},bar,'⛶');lapFs.classList.add('dc-lapfs');button('Hoàn tác',()=>{state.marks.pop();changed()},bar,'↶');button('Điểm',()=>{const v=prompt('Điểm bài làm',state.score);if(v!==null){state.score=v.trim().slice(0,16);changed()}},bar,'Điểm');
  let active=null,prev,pinching=false,stroke=null,gesture;
  const fingers=new Map();
  const midpoint=()=>{const [a,b]=Array.from(fingers.values());return {clientX:(a.clientX+b.clientX)/2,clientY:(a.clientY+b.clientY)/2,dist:Math.hypot(a.clientX-b.clientX,a.clientY-b.clientY)}};
@@ -304,6 +309,17 @@ if(phone){
  button('Về bảng',()=>{if(document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});root.hidden=true},bar,'↩');
  fsBtn=button('Chiếu toàn màn hình (F)',toggleFull,bar,'⛶');
  button('Kết thúc kết nối',()=>{if(confirm('Ngắt điện thoại và đóng màn hình chiếu bài?')){live?.toStudent('cam',{t:'end'});reset();if(document.fullscreenElement===root)document.exitFullscreen().catch(()=>{});root.hidden=true}},bar,'⏻');
+ /* bản 113: điện thoại bật/tắt toàn màn hình laptop. Thoát luôn được; bật cần trình duyệt cho phép (thường cần một lần bấm trên laptop):
+    nếu bị chặn → chờ lần bấm chuột / phím đầu tiên trên laptop rồi bật ngay. */
+ const reportFs=(blocked)=>{try{if(live?.online)live.toStudent('cam',{t:'fs',on:document.fullscreenElement===root,blocked:!!blocked})}catch{}};
+ let armed=false;
+ const armClick=()=>{if(!armed)return;armed=false;root.classList.remove('dc-armed');if(document.fullscreenElement!==root)root.requestFullscreen?.().then(()=>reportFs(),()=>{})};
+ root.addEventListener('pointerdown',armClick,true);document.addEventListener('keydown',e=>{if(armed&&!root.hidden){armClick()}},true);
+ remoteFull=(on)=>{if(on){if(document.fullscreenElement===root){reportFs();return}root.hidden=false;requestDraw();
+   const go=()=>root.requestFullscreen?root.requestFullscreen().then(()=>reportFs(),()=>{armed=true;root.classList.add('dc-armed');notice('Bấm chuột hoặc một phím bất kì trên laptop để chiếu toàn màn hình');reportFs(true)}):reportFs(true);
+   if(document.fullscreenElement)document.exitFullscreen().then(go,go);else go()}
+  else{armed=false;root.classList.remove('dc-armed');if(document.fullscreenElement)document.exitFullscreen().then(()=>reportFs(),()=>reportFs());else reportFs()}};
+ document.addEventListener('fullscreenchange',()=>reportFs());
  function toggleFull(){if(document.fullscreenElement===root){document.exitFullscreen().catch(()=>{});return}
   const go=()=>root.requestFullscreen?.().catch(()=>notice('Trình duyệt chưa cho toàn màn hình.'));if(document.fullscreenElement)document.exitFullscreen().then(go,go);else go()}
  document.addEventListener('keydown',e=>{if(root.hidden||e.ctrlKey||e.altKey||e.metaKey)return;if((e.key==='f'||e.key==='F')&&!e.target?.closest?.('input,textarea,select,[contenteditable]')){e.preventDefault();e.stopPropagation();toggleFull()}},true);
@@ -364,6 +380,7 @@ function quickApply(m){if(!img||m.asset!==asset)return;
   if(m.o>s.points.length)return;s.points.length=m.o;for(const v of m.p)s.points.push(+v||0);requestDraw()}}
 async function receive(m){if(m.t==='view'){if(!pendingView||pendingView.asset!==m.asset||m.version>=pendingView.version)pendingView=m;applyView();return}
  if(m.t==='vw'||m.t==='stk'){quickApply(m);return}
+ if(m.t==='fs'){remoteFull(!!m.on);return}
  if(m.t!=='part'||!Number.isInteger(m.n)||m.n<1||m.n>245||!Number.isInteger(m.i)||m.i<0||m.i>=m.n||typeof m.chunk!=='string'||m.chunk.length>32000)return;
  if(img&&asset===m.asset){if(m.i===0)live.toStudent('cam',{t:'ack',asset});return}
  if(loading!==m.asset){loading=m.asset;parts=Array(m.n).fill('')}
@@ -377,7 +394,7 @@ async function receive(m){if(m.t==='view'){if(!pendingView||pendingView.asset!==
 function connect(secret){if(live)return;const tag=session;live=new net.Room({room:'doc-'+params.get('r'),key:secret,broker:+params.get('b'),me:phone?'cam':'T',onState(ok){if(tag!==session)return;if(ok&&phone)setTimeout(()=>{if(tag===session&&live?.online)live.toTeacher({t:'presence'})},80);notice(ok?'Đã kết nối · sẵn sàng chiếu bài':'Đang nối lại…');if(phone&&ok){received.clear();ack='';transmit()}},onMsg(m){if(tag!==session||!m||typeof m!=='object')return;if(phone){if(m.t==='progress'&&m.asset===asset&&ack!==asset&&Array.isArray(m.got)){
    for(const i of m.got)received.add(i);
    notice('Laptop đã nhận '+Math.min(99,Math.round(received.size*100/Math.ceil(data.length/10000)))+'% ảnh')
- }if(m.t==='ack'&&m.asset===asset){ack=m.asset;notice('Đã chiếu ảnh')}if(m.t==='end'){try{localStorage.removeItem(resumeKey);sessionStorage.removeItem('dc-key:'+params.get('r'));history.replaceState(null,'',location.pathname+location.search);sessionStorage.removeItem('bts-teacher-session')}catch{}reset();notice('Đã kết thúc. Quét mã mới để tiếp tục.')}}else if(m.t==='presence'){notice('Điện thoại giáo viên đã kết nối.')}else receive(m).catch(fail)}})}
+ }if(m.t==='ack'&&m.asset===asset){ack=m.asset;notice('Đã chiếu ảnh')}if(m.t==='fs'){lapFsOn=!!m.on;lapFs?.setAttribute('aria-pressed',String(lapFsOn));if(m.blocked)notice('Trình duyệt laptop cần MỘT lần bấm chuột/phím trên laptop để vào toàn màn hình (quy định an toàn của trình duyệt). Sau đó bấm ⛶ ở đây để bật/tắt.');else notice(lapFsOn?'Laptop đang toàn màn hình':'Laptop đã thoát toàn màn hình')}if(m.t==='end'){try{localStorage.removeItem(resumeKey);sessionStorage.removeItem('dc-key:'+params.get('r'));history.replaceState(null,'',location.pathname+location.search);sessionStorage.removeItem('bts-teacher-session')}catch{}reset();notice('Đã kết thúc. Quét mã mới để tiếp tục.')}}else if(m.t==='presence'){notice('Điện thoại giáo viên đã kết nối.')}else receive(m).catch(fail)}})}
 async function start(){
  if(!crypto.subtle)throw Error('Điện thoại cần mở trang bằng HTTPS.');
  root.hidden=false;notice('Đang chuẩn bị kết nối…');const tag=++session;
@@ -392,7 +409,7 @@ async function start(){
  else{const shared=window.BGX?.Shared;let saved=shared?.get('bts-camera:url','')||localStorage.getItem('bts-camera:url');const student=shared?.get('bts-live:url','')||localStorage.getItem('bts-live:url');const fallback=student||(/^https?:/.test(location.protocol)?location.href:null);
  const base=saved||prompt('Địa chỉ HTTPS của trang giao-vien.html',(fallback?new URL('giao-vien.html',fallback).href:'https://minhtho8662.github.io/tuong-tac-hoc-sinh/giao-vien.html'));if(!base){root.hidden=true;return}const url=new URL(base);if(url.protocol!=='https:')throw Error('Cần địa chỉ HTTPS của trang giáo viên.');localStorage.setItem('bts-camera:url',url.href);shared?.set('bts-camera:url',url.href);
  const broker=await net.probe();if(tag!==session)return;if(broker<0)throw Error('Kiểm tra Internet rồi thử lại.');
- params=new URLSearchParams({r:net.id(18),k:net.b64u(net.rnd(32)),b:String(broker),pub});url.searchParams.set('bts','112');url.hash=params.toString();link=url.href;
+ params=new URLSearchParams({r:net.id(18),k:net.b64u(net.rnd(32)),b:String(broker),pub});url.searchParams.set('bts','113');url.hash=params.toString();link=url.href;
  pairBox=make('div');pairBox.className='dc-pair';const qr=window.qrcode(0,'M');qr.addData(link);qr.make();const box=make('div');box.innerHTML=qr.createSvgTag({cellSize:4,margin:4,scalable:true});
  const edit=make('button','✎ Đổi địa chỉ trang giáo viên');edit.className='dc-edit';edit.onclick=()=>{const v=prompt('Địa chỉ HTTPS của trang giao-vien.html',url.href.split('?')[0]);if(!v)return;try{const u=new URL(v);if(u.protocol!=='https:')throw 0;localStorage.setItem('bts-camera:url',u.href);shared?.set('bts-camera:url',u.href);reset();start().catch(fail)}catch{notice('Cần địa chỉ HTTPS.')}};
  pairBox.append(make('strong','Quét bằng điện thoại giáo viên'),box,make('small','Đối chiếu mã trên điện thoại trước khi cho phép chiếu.'),edit);stage.append(pairBox)}
