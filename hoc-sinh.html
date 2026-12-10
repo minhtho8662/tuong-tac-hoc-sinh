@@ -591,7 +591,7 @@ var BTSKT = (function () {
       if (kind !== 'direct') return;
       if (m.t === 'ktYou') {
         if (!m.ok) { S.me = null; st(SK + ':me', null); S.pickErr = m.why || 'Tên này đã có bạn khác chọn. Báo thầy cô để mở lại.'; paint(true); return; }
-        S.you = m; S.me = { stt: m.stt, name: m.name }; st(SK + ':me', S.me); S.pickErr = '';
+        S.you = m; S.me = { stt: m.stt, name: m.name, id: m.id }; st(SK + ':me', S.me); S.pickErr = '';
         var saved = st(exKey()); if (saved && saved.id === S.st.id) { S.ans = saved.ans || {}; S.n = saved.n || 0; S.viol = saved.viol || []; S.t0 = saved.t0; S.done = saved.done || null; }
         if (m.done && !S.done) S.done = m.done; if (m.reopen) S.done = null; if (m.ans && !Object.keys(S.ans).length) S.ans = m.ans;
         syncEnd(m.left); need(m.code); if (S.prevPlay) { S.prevPlay = false; if (S.st && S.st.phase === 'run' && !S.done) setTimeout(function () { violate('reload'); }, 800); }
@@ -630,7 +630,7 @@ var BTSKT = (function () {
     var lastView = '';
     function paint(force) {
       var v = view(); $ttl.textContent = S.st ? S.st.title : 'Kiểm tra online';
-      $who.classList.toggle('hide', !S.me); if (S.me) $who.textContent = '👤 ' + S.me.stt + '. ' + S.me.name;
+      $who.classList.toggle('hide', !S.me); if (S.me) $who.textContent = '👤 ' + (S.me.id || S.me.stt) + '. ' + S.me.name;
       var inExam = v === 'exam'; document.body.classList.toggle('kt-on', inExam); BTSWake.set(inExam || v === 'wait');
       if (inExam) wm();
       if (!force && v === lastView && v !== 'picker' && v !== 'wait') { tickHead(); return; }
@@ -651,8 +651,8 @@ var BTSKT = (function () {
     }
     function picker() {
       var q = '', list = h('div', { class: 'kt-names' }), roster = S.st.roster || [], taken = S.st.taken || [];
-      var fill = function () { list.innerHTML = ''; var f = q.trim().toLowerCase(); roster.filter(function (r) { return !f || (r.stt + ' ' + r.name).toLowerCase().indexOf(f) >= 0; }).forEach(function (r) {
-        var tk = taken.indexOf(r.stt) >= 0; add(list, h('button', { class: tk ? 'taken' : '', onclick: function () { confirmPick(r, tk); } }, h('b', null, r.stt), h('span', null, r.name + (tk ? ' (đã có máy chọn)' : ''))));
+      var fill = function () { list.innerHTML = ''; var f = q.trim().toLowerCase(); roster.filter(function (r) { return !f || ((r.id || r.stt) + ' ' + r.name).toLowerCase().indexOf(f) >= 0; }).forEach(function (r) {
+        var tk = taken.indexOf(r.stt) >= 0; add(list, h('button', { class: tk ? 'taken' : '', onclick: function () { confirmPick(r, tk); } }, h('b', null, r.id || r.stt), h('span', null, r.name + (tk ? ' (đã có máy chọn)' : ''))));
       }); };
       var inp = h('input', { type: 'text', placeholder: 'Gõ tên hoặc STT để tìm…', oninput: function (e) { q = e.target.value; fill(); } });
       add($app, h('div', { class: 'card' }, h('h2', null, '📝 ' + S.st.title), h('p', { class: 'mute' }, (S.st.cls ? 'Lớp ' + S.st.cls + ' · ' : '') + 'Thời gian ' + S.st.mins + ' phút'),
@@ -663,8 +663,8 @@ var BTSKT = (function () {
     }
     function confirmPick(r, tk) {
       if (tk && !confirm('Tên này đã có một máy chọn. Nếu đúng là em (ví dụ vừa đổi máy), bấm OK rồi báo thầy cô mở lại tên.')) return;
-      if (!tk && !confirm('Em là: ' + r.stt + '. ' + r.name + (S.st.cls ? ' – lớp ' + S.st.cls : '') + '?\nBấm OK để xác nhận.')) return;
-      S.me = { stt: r.stt, name: r.name }; S.pickErr = ''; net.toTeacher({ t: 'ktJoin', sid: sid, stt: r.stt, v: 119 }); paint(true);
+      if (!tk && !confirm('Em là: ' + (S.st.idLab || 'STT') + ' ' + (r.id || r.stt) + ' – ' + r.name + (S.st.cls ? ' – lớp ' + S.st.cls : '') + '?\nBấm OK để xác nhận.')) return;
+      S.me = { stt: r.stt, name: r.name, id: r.id }; S.pickErr = ''; net.toTeacher({ t: 'ktJoin', sid: sid, stt: r.stt, v: 119 }); paint(true);
       setTimeout(function () { if (!S.you && S.me && S.me.stt === r.stt) hello(); }, 2500);
     }
     function rules() {
@@ -674,7 +674,7 @@ var BTSKT = (function () {
     }
     function waitView() {
       var c = S.content[S.you.code];
-      add($app, h('div', { class: 'card' }, h('div', { class: 'big' }, c ? '✅' : '📥'), h('h2', { style: 'text-align:center' }, S.me.stt + '. ' + S.me.name),
+      add($app, h('div', { class: 'card' }, h('div', { class: 'big' }, c ? '✅' : '📥'), h('h2', { style: 'text-align:center' }, (S.me.id || S.me.stt) + '. ' + S.me.name),
         h('div', { class: 'status ' + (c ? 'ok' : 'info') }, c ? 'Đã nhận đề. Chờ thầy cô cho bắt đầu…' : 'Đang tải đề… ' + (S.prog || 0) + '%'),
         S.st.phase === 'run' && !c ? h('p', { class: 'mute', style: 'text-align:center' }, 'Bài đã bắt đầu, đề sẽ hiện ngay khi tải xong.') : null,
         rules(), h('p', { class: 'mute' }, '🔆 Màn hình điện thoại được giữ luôn sáng trong lúc kiểm tra.')));
@@ -695,7 +695,7 @@ var BTSKT = (function () {
       var parts = order(), c = S.content[S.you.code], total = c.qs.length, nav = h('div', { class: 'kt-nav' });
       headEl = h('div', { class: 'kt-h' }, h('span', { class: 'tm' }, '--:--'), h('span', { class: 'cnt' }, ''), h('button', { onclick: function () { askSubmit(); } }, 'Nộp bài'));
       add($app, headEl);
-      add($app, h('div', { class: 'card', style: 'padding:12px 16px' }, h('b', null, S.me.stt + '. ' + S.me.name), h('span', { class: 'kt-badge' }, 'Mã đề ' + (c.code || '')), h('div', { class: 'mute' }, S.st.title)));
+      add($app, h('div', { class: 'card', style: 'padding:12px 16px' }, h('b', null, (S.me.id || S.me.stt) + '. ' + S.me.name), h('span', { class: 'kt-badge' }, 'Mã đề ' + (c.code || '')), h('div', { class: 'mute' }, S.st.title)));
       parts.forEach(function (P2, pi) {
         add($app, h('div', { class: 'kt-part' }, P2.p.title || ('Phần ' + (pi + 1))));
         add(nav, h('i', null, (P2.p.short || ('Phần ' + (pi + 1))).replace('Phần ', 'P.')));
@@ -753,7 +753,7 @@ var BTSKT = (function () {
         !d.pending && d.score == null ? h('p', { class: 'mute', style: 'text-align:center' }, 'Thầy cô sẽ công bố điểm sau.') : null);
       add($app, card);
     }
-    function wm() { var w = document.getElementById('wm'); if (!w) { w = h('div', { id: 'wm' }); document.body.appendChild(w); } var t = String((S.me.stt || '') + '. ' + S.me.name).replace(/[<>&"]/g, ''); if (w.dataset.t === t) return; w.dataset.t = t; var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="150"><text x="10" y="90" transform="rotate(-24 130 75)" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#1e1b4b">' + t + '</text></svg>'; w.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")'; }
+    function wm() { var w = document.getElementById('wm'); if (!w) { w = h('div', { id: 'wm' }); document.body.appendChild(w); } var t = String((S.me.id || S.me.stt || '') + '. ' + S.me.name).replace(/[<>&"]/g, ''); if (w.dataset.t === t) return; w.dataset.t = t; var svg = '<svg xmlns="http://www.w3.org/2000/svg" width="260" height="150"><text x="10" y="90" transform="rotate(-24 130 75)" font-family="system-ui,sans-serif" font-size="20" font-weight="700" fill="#1e1b4b">' + t + '</text></svg>'; w.style.backgroundImage = 'url("data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg) + '")'; }
 
     /* ---------- chống gian lận ---------- */
     var TXT = { hidden: 'Rời màn hình làm bài (chuyển ứng dụng / về màn hình chính / khoá máy)', blur: 'Mở cửa sổ khác đè lên màn hình làm bài', reload: 'Tải lại / mở lại trang khi đang làm bài', copy: 'Sao chép nội dung đề', split: 'Chia đôi màn hình / cửa sổ nổi', print: 'Bấm phím chụp màn hình' };
