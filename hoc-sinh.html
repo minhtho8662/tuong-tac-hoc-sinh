@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <title>Bảng Toán Số · Học sinh</title>
-<meta name="bts-version" content="123">
+<meta name="bts-version" content="131">
 <style>
 :root{--bg:#eef2ff;--card:#fff;--ink:#1e1b4b;--mute:#64748b;--pri:#4f46e5;--ok:#16a34a;--bad:#dc2626;--line:#e2e8f0}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -105,6 +105,7 @@ body.fs1 .kt-o{font-size:19.5px}body.fs2 .kt-o{font-size:22px}
 body.fs1 .kt-tf>div{font-size:18.5px}body.fs2 .kt-tf>div{font-size:21px}
 body.fs1 .mute{font-size:15.5px}body.fs2 .mute{font-size:17px}
 .fs-toast{position:fixed;left:50%;top:62px;transform:translateX(-50%);z-index:80;background:#1e1b4bee;color:#fff;border-radius:12px;padding:8px 14px;font:600 15px system-ui;pointer-events:none}
+.katex{font-size:1.08em;text-rendering:optimizeLegibility}.katex-display{margin:.5em 0;overflow-x:auto;overflow-y:hidden;padding:2px 0}
 </style>
 </head>
 <body>
@@ -150,6 +151,46 @@ var BTSMathFix=(function(){
 })();
 </script>
 <script>
+/* bản 131: công thức trong đề hiện bằng KaTeX (nét, chuẩn như sách) – nạp từ CDN có kiểm tra toàn vẹn (SRI);
+   không nạp được (mạng chặn) thì vẫn hiện MathML như trước. Công thức lấy từ chú thích TeX có sẵn trong MathML. */
+var BTSKX = (function () {
+  var V = '0.16.11', B = 'https://cdn.jsdelivr.net/npm/katex@' + V + '/dist/', P = null, ready = false, failed = false;
+  var JSI = 'sha384-7zkQWkzuo3B5mTepMUcHkMB5jZaolc2xDwL6VFqjFALcbeS9Ggm/Yr2r3Dy4lfFg', CSSI = 'sha384-nB0miv6/jRmo5UMMR1wu3Gz6NLsoTkbqJghGIsx//Rlm+ZU03BU6SQNC66uf4l5+';
+  function tag(t, a) { var e = document.createElement(t); for (var k in a) e[k] = a[k]; return e; }
+  function load() {
+    if (ready) return Promise.resolve(window.katex); if (failed) return Promise.reject(new Error('no')); if (P) return P;
+    P = new Promise(function (ok, no) {
+      var n = 0, done = function () { if (++n === 2) { ready = !!window.katex; ready ? ok(window.katex) : no(new Error('katex')); } }, bad = function () { failed = true; no(new Error('load')); };
+      var t = setTimeout(bad, 15000);
+      var l = tag('link', { rel: 'stylesheet', href: B + 'katex.min.css', integrity: CSSI, crossOrigin: 'anonymous' }); l.onload = function () { done(); }; l.onerror = function () { clearTimeout(t); bad(); };
+      var s = tag('script', { src: B + 'katex.min.js', integrity: JSI, crossOrigin: 'anonymous' }); s.onload = function () { clearTimeout(t); done(); }; s.onerror = function () { clearTimeout(t); bad(); };
+      document.head.appendChild(l); document.head.appendChild(s);
+    });
+    P.catch(function () {}); return P;
+  }
+  function swap(root) {
+    if (!ready || !root || !root.querySelectorAll) return;
+    var ms = root.querySelectorAll('math'); if (!ms.length) return;
+    [].slice.call(ms).forEach(function (m) {
+      if (!m.isConnected && !root.contains(m)) return;
+      var a = m.querySelector('annotation[encoding="application/x-tex"]'); if (!a) return;
+      var tex = a.textContent, disp = m.getAttribute('display') === 'block', host = m.parentNode;
+      var tgt = host && host.classList && host.classList.contains('katex') ? host : m;
+      if (disp && tgt.parentNode && tgt.parentNode.classList && tgt.parentNode.classList.contains('katex-display')) tgt = tgt.parentNode;
+      var box = document.createElement('span');
+      try { window.katex.render(tex, box, { displayMode: disp, throwOnError: false, strict: 'ignore', output: 'html', trust: false }); } catch (e) { return; }
+      var out = box.firstChild; if (!out || box.querySelector('.katex-error')) return;
+      out.setAttribute('data-tex', tex.length < 600 ? tex : '');
+      tgt.parentNode.replaceChild(out, tgt);
+    });
+  }
+  function go(root) {
+    if (failed || !root || !root.querySelector || !root.querySelector('math annotation')) return;
+    if (ready) { swap(root); return; }
+    load().then(function () { swap(root); }, function () {});
+  }
+  return { load: load, go: go, swap: swap, get ready() { return ready; } };
+})();
 var BTSNet = (function () {
   'use strict';
   var BROKERS = [
@@ -298,9 +339,12 @@ var BTSNet = (function () {
 })();
 </script>
 <script>
-/* ===== BTS OMR (bản 119) – Phiếu trả lời trắc nghiệm: vẽ phiếu để in + đọc phiếu từ ảnh chụp =====
+/* ===== BTS OMR (bản 131) – Phiếu trả lời trắc nghiệm: vẽ phiếu để in + đọc phiếu từ ảnh chụp =====
    Phiếu A4 (mm). 4 ô vuông đen ở 4 góc để định vị; đọc ảnh bằng phép biến đổi phối cảnh (homography).
-   Phần I: 40 câu A–D · Phần II: 8 câu × 4 ý Đúng/Sai · Phần III: 6 câu × 4 kí tự (− , 0–9) · SBD/STT 3 chữ số · Mã đề 3 chữ số. */
+   Phần I: 40 câu A–D · Phần II: 8 câu × 4 ý Đúng/Sai · Phần III: 6 câu × 4 kí tự (− , 0–9) · SBD/STT 3 chữ số · Mã đề 3 chữ số.
+   Bản 131: phiếu in đậm, rõ hơn (vị trí mọi ô giữ nguyên – phiếu cũ vẫn chấm được); có bản in đen trắng;
+   dò 4 ô vuông nhanh hơn (dùng lại bộ nhớ, chọn bộ 4 ô theo hình học), tinh chỉnh tâm ô dưới điểm ảnh,
+   tự căn lại từng khối ô theo viền in (bù phiếu cong, in lệch), lấy mức trắng tại chỗ quanh từng ô (bù bóng đổ). */
 (function (W) {
   'use strict';
   var MK = 7; // cạnh ô định vị (mm)
@@ -318,64 +362,125 @@ var BTSNet = (function () {
     for (i = 0; i < 6; i++) L.blank.push({ x: 30 + i * 28, y: 151.5 }), L.blank.push({ x: 30 + i * 28, y: 262 });
     LAY = L; return L;
   }
+  /* các khối ô để căn lại cục bộ: mỗi khối chia thành các cụm nhỏ (≈ 20 mm) để bù phiếu cong */
+  function blocks() {
+    var L = layout(), B = [], k, flat = function (a) { return [].concat.apply([], a); };
+    var rowsOf = function (cols, a, b) { return flat(cols.map(function (c) { return c.slice(a, b); })); };
+    ['sbd', 'code'].forEach(function (g) { B.push({ id: g, cells: flat(L[g]), subs: [rowsOf(L[g], 0, 5), rowsOf(L[g], 5, 10)] }); });
+    for (k = 0; k < 4; k++) B.push({ id: 'tn' + k, cells: flat(L.tn.slice(k * 10, k * 10 + 10)), subs: [flat(L.tn.slice(k * 10, k * 10 + 5)), flat(L.tn.slice(k * 10 + 5, k * 10 + 10))] });
+    for (k = 0; k < 8; k++) B.push({ id: 'ds' + k, cells: flat(L.ds[k]), subs: [] });
+    for (k = 0; k < 6; k++) B.push({ id: 'tln' + k, cells: flat(L.tln[k]), subs: [rowsOf(L.tln[k], 0, 4), rowsOf(L.tln[k], 4, 8), rowsOf(L.tln[k], 8, 12)] });
+    return B;
+  }
 
   /* ---------------- vẽ phiếu (SVG, đơn vị mm) ---------------- */
   function esc(s) { return String(s == null ? '' : s).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
   function sheetSVG(o) {
     o = o || {}; var L = layout(), s = [], i, j, k;
+    // phiếu linh động – chỉ in số câu cần dùng (vị trí ô giữ nguyên nên đọc phiếu không đổi)
+    var cnt = function (v, mx) { v = v == null || v === '' ? mx : Math.round(+v); return isFinite(v) ? Math.max(0, Math.min(mx, v)) : mx; };
+    var nTn = cnt(o.nTn, 40), nDs = cnt(o.nDs, 8), nTln = cnt(o.nTln, 6);
+    var mono = o.ink === 'black';
+    // màu: bản màu dùng đỏ thẫm (máy đọc bằng kênh đỏ nên nét in gần như biến mất); bản đen trắng dùng xám đậm
+    var RED = mono ? '#3a3a3a' : '#c8102e', RED2 = mono ? '#9a9a9a' : '#ef5a72', BAR = mono ? '#262626' : '#b80f2a', INK = '#000';
     var T = function (x, y, t, sz, extra) { s.push('<text x="' + x + '" y="' + y + '" font-size="' + (sz || 3) + '" ' + (extra || '') + '>' + esc(t) + '</text>'); };
-    var C = function (b, lab) { s.push('<circle cx="' + b.x + '" cy="' + b.y + '" r="' + b.r + '" fill="none" stroke="#e11d48" stroke-width="0.28"/>'); if (lab != null) s.push('<text x="' + b.x + '" y="' + (b.y + 0.95) + '" font-size="' + (b.r * 1.25).toFixed(2) + '" text-anchor="middle" fill="#fb7185">' + esc(lab) + '</text>'); };
+    var C = function (b, lab) {
+      s.push('<circle cx="' + b.x + '" cy="' + b.y + '" r="' + b.r + '" fill="none" stroke="' + RED + '" stroke-width="0.42"/>');
+      if (lab != null) s.push('<text x="' + b.x + '" y="' + (b.y + 0.98).toFixed(2) + '" font-size="' + (b.r * 1.3).toFixed(2) + '" text-anchor="middle" font-weight="700" fill="' + RED2 + '">' + esc(lab) + '</text>');
+    };
+    var bar = function (x, y, w, h, text) { // dải tiêu đề phần (tô màu đỏ thẫm / xám, chữ trắng)
+      s.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" rx="0.9" fill="' + BAR + '"/>');
+      T(x + 2, y + h - (h < 4 ? 0.72 : 0.95), text, h < 4 ? 2.6 : 3.15, 'font-weight="700" fill="#fff" letter-spacing="0.08"');
+    };
+    var box = function (x, y, w, h) { s.push('<rect x="' + x + '" y="' + y + '" width="' + w + '" height="' + h + '" fill="none" stroke="' + RED + '" stroke-width="0.4" rx="1"/>'); };
     s.push('<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="Arial,Helvetica,sans-serif">');
     s.push('<rect width="210" height="297" fill="#fff"/>');
     MARK.forEach(function (m) { s.push('<rect x="' + (m[0] - MK / 2) + '" y="' + (m[1] - MK / 2) + '" width="' + MK + '" height="' + MK + '" fill="#000"/>'); });
-    T(20, 20, 'PHIẾU TRẢ LỜI TRẮC NGHIỆM', 5, 'font-weight="700"');
-    if (o.school) T(20, 26, o.school, 3);
-    if (o.title) T(20, 31, o.title, 3.4, 'font-weight="700"');
-    T(20, 40, 'Họ và tên: ........................................................', 3.4);
-    T(20, 47, 'Lớp: ....................    Phòng/Ngày: ......................', 3.4);
-    T(20, 55, 'Tô kín MỘT ô cho mỗi lựa chọn bằng bút chì đen hoặc bút mực đen/xanh đậm.', 2.6, 'fill="#444"');
-    T(20, 59, 'Ghi rồi tô STT (theo danh sách lớp) hoặc số báo danh, và mã đề (3 chữ số).', 2.6, 'fill="#444"');
-    T(20, 63, 'Không gấp, không làm bẩn 4 ô vuông đen ở 4 góc phiếu.', 2.6, 'fill="#444"');
-    T(20, 72, 'Ví dụ tô đúng:', 2.8); s.push('<circle cx="44" cy="71" r="2" fill="#111"/>');
+    T(20, 19.5, o.heading || 'PHIẾU TRẢ LỜI TRẮC NGHIỆM', 5.4, 'font-weight="800" fill="' + INK + '"');
+    if (o.school) T(20, 25.6, o.school, 3.3, 'font-weight="700" fill="' + INK + '"');
+    if (o.title) T(20, 31, o.title, 3.4, 'font-weight="700" fill="' + INK + '"');
+    T(20, 40, 'Họ và tên: ........................................................', 3.6, 'font-weight="600" fill="' + INK + '"');
+    T(20, 47, o.line2 || 'Lớp: ....................    Phòng/Ngày: ......................', 3.6, 'font-weight="600" fill="' + INK + '"');
+    T(20, 55, 'Tô kín MỘT ô cho mỗi lựa chọn bằng bút chì 2B hoặc bút mực đậm.', 2.7, 'fill="#222"');
+    T(20, 59, 'Ghi và tô STT (theo danh sách lớp) hoặc số báo danh, mã đề.', 2.7, 'fill="#222"');
+    T(20, 63, 'Không gấp, không làm bẩn 4 ô vuông đen ở 4 góc phiếu.', 2.7, 'fill="#222"');
+    T(20, 72, 'Ví dụ tô đúng:', 2.9, 'font-weight="700" fill="' + INK + '"'); s.push('<circle cx="45" cy="71" r="2" fill="#111"/>');
+    T(52, 72, 'Tô sai:', 2.9, 'font-weight="700" fill="' + INK + '"');
+    // ví dụ tô sai: dấu ✓, dấu ×, tô nửa ô (vẽ bằng màu xám nhạt để không giống ô định vị)
+    s.push('<circle cx="67" cy="71" r="2" fill="none" stroke="' + RED + '" stroke-width="0.42"/><path d="M65.8 71.1l0.9 1 1.6-2" fill="none" stroke="#333" stroke-width="0.45"/>');
+    s.push('<circle cx="73" cy="71" r="2" fill="none" stroke="' + RED + '" stroke-width="0.42"/><path d="M71.9 69.9l2.2 2.2M74.1 69.9l-2.2 2.2" stroke="#333" stroke-width="0.45"/>');
+    s.push('<circle cx="79" cy="71" r="2" fill="none" stroke="' + RED + '" stroke-width="0.42"/><path d="M77 71a2 2 0 0 0 4 0z" fill="#555"/>');
     var block = function (x0, lab, cells) {
-      T(x0 - 3, 22, lab, 2.8, 'font-weight="700"');
-      for (j = 0; j < 3; j++) s.push('<rect x="' + (x0 + j * 6 - 2.6) + '" y="24" width="5.2" height="5.6" fill="none" stroke="#e11d48" stroke-width="0.3"/>');
+      T(x0 - 3, 22, lab, 2.9, 'font-weight="800" fill="' + INK + '"');
+      for (j = 0; j < 3; j++) s.push('<rect x="' + (x0 + j * 6 - 2.6) + '" y="24" width="5.2" height="5.6" fill="none" stroke="' + RED + '" stroke-width="0.4"/>');
       for (j = 0; j < 3; j++) for (i = 0; i < 10; i++) C(cells[j][i], i);
     };
     block(124, 'STT / SỐ BÁO DANH', L.sbd); block(166, 'MÃ ĐỀ', L.code);
-    for (i = 0; i < 10; i++) T(116.5, 33.9 + i * 5, i, 2.6, 'fill="#e11d48"');
+    for (i = 0; i < 10; i++) T(116.5, 33.95 + i * 5, i, 2.7, 'font-weight="700" fill="' + RED + '"');
     // Phần I
-    T(14, 87, 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn', 3.3, 'font-weight="700"');
+    if (nTn) bar(14, 82.6, 182, 4.4, 'PHẦN I. Câu trắc nghiệm nhiều phương án lựa chọn' + (nTn < 40 ? ' (câu 1 – ' + nTn + ')' : ''));
     for (k = 0; k < 4; k++) {
-      s.push('<rect x="' + (14 + k * 46) + '' + '" y="89" width="43" height="60.5" fill="none" stroke="#e11d48" stroke-width="0.3" rx="1"/>');
-      for (j = 0; j < 4; j++) T(16 + k * 46 + 10 + j * 7, 93, 'ABCD'[j], 2.8, 'text-anchor="middle" font-weight="700" fill="#e11d48"');
-      for (i = 0; i < 10; i++) { T(16 + k * 46 + 4.5, 97.9 + i * 5.2, k * 10 + i + 1, 2.8, 'text-anchor="end" font-weight="700"'); for (j = 0; j < 4; j++) C(L.tn[k * 10 + i][j], 'ABCD'[j]); }
+      if (k * 10 >= nTn) continue;
+      box(14 + k * 46, 89, 43, 60.5);
+      for (j = 0; j < 4; j++) T(16 + k * 46 + 10 + j * 7, 93.1, 'ABCD'[j], 3, 'text-anchor="middle" font-weight="800" fill="' + RED + '"');
+      for (i = 0; i < 10; i++) {
+        if (k * 10 + i >= nTn) continue;
+        if (i % 2 === 1) s.push('<rect x="' + (14.6 + k * 46) + '" y="' + (94.4 + i * 5.2) + '" width="41.8" height="5.2" fill="' + (mono ? '#f2f2f2' : '#fff1f3') + '"/>');
+        T(16 + k * 46 + 4.6, 98 + i * 5.2, k * 10 + i + 1, 3, 'text-anchor="end" font-weight="800" fill="' + INK + '"');
+        for (j = 0; j < 4; j++) C(L.tn[k * 10 + i][j], 'ABCD'[j]);
+      }
     }
     // Phần II
-    T(14, 155, 'PHẦN II. Câu trắc nghiệm đúng sai', 3.3, 'font-weight="700"');
-    for (k = 0; k < 8; k++) {
+    if (nDs) bar(14, 153.6, 182, 3.3, 'PHẦN II. Câu trắc nghiệm đúng sai');
+    for (k = 0; k < nDs; k++) {
       var x0 = 14 + k * 23.2;
-      s.push('<rect x="' + (x0) + '" y="157" width="21.6" height="30" fill="none" stroke="#e11d48" stroke-width="0.3" rx="1"/>');
-      T(x0 + 10.8, 159.9, 'Câu ' + (k + 1), 2.7, 'text-anchor="middle" font-weight="700"');
-      T(x0 + 9, 163.2 - 0.3, 'Đ', 2.2, 'text-anchor="middle" fill="#e11d48"'); T(x0 + 15.5, 163.2 - 0.3, 'S', 2.2, 'text-anchor="middle" fill="#e11d48"');
-      for (i = 0; i < 4; i++) { T(x0 + 3.2, 165.9 + i * 5.4, 'abcd'[i] + ')', 2.7, 'font-weight="700"'); C(L.ds[k][i][0]); C(L.ds[k][i][1]); }
+      box(x0, 157.4, 21.6, 29.6);
+      T(x0 + 10.8, 160.15, 'Câu ' + (k + 1), 2.7, 'text-anchor="middle" font-weight="800" fill="' + INK + '"');
+      T(x0 + 9, 162.5, 'Đ', 1.95, 'text-anchor="middle" font-weight="800" fill="' + RED + '"'); T(x0 + 15.5, 162.5, 'S', 1.95, 'text-anchor="middle" font-weight="800" fill="' + RED + '"');
+      for (i = 0; i < 4; i++) { T(x0 + 3.1, 165.95 + i * 5.4, 'abcd'[i] + ')', 2.8, 'font-weight="800" fill="' + INK + '"'); C(L.ds[k][i][0]); C(L.ds[k][i][1]); }
     }
     // Phần III
-    T(14, 193, 'PHẦN III. Câu trắc nghiệm trả lời ngắn', 3.3, 'font-weight="700"');
-    for (k = 0; k < 6; k++) {
+    if (nTln) bar(14, 189.2, 182, 4.4, 'PHẦN III. Câu trắc nghiệm trả lời ngắn');
+    for (k = 0; k < nTln; k++) {
       var x1 = 16 + k * 30;
-      s.push('<rect x="' + (x1 - 1) + '" y="195" width="27" height="67" fill="none" stroke="#e11d48" stroke-width="0.3" rx="1"/>');
-      T(x1 + 12.8, 198.6, 'Câu ' + (k + 1), 2.7, 'text-anchor="middle" font-weight="700"');
-      for (j = 0; j < 4; j++) s.push('<rect x="' + (x1 + 7 + j * 5.2 - 2.4) + '" y="199.6" width="4.8" height="4.4" fill="none" stroke="#e11d48" stroke-width="0.3"/>');
-      for (i = 0; i < 12; i++) { T(x1 + 2.6, 206.9 + i * 4.75, TLN_ROWS[i] === '-' ? '−' : TLN_ROWS[i], 2.5, 'text-anchor="middle" fill="#e11d48"'); for (j = 0; j < 4; j++) C(L.tln[k][j][i], TLN_ROWS[i] === '-' ? '−' : TLN_ROWS[i]); }
+      box(x1 - 1, 195, 27, 66.6);
+      T(x1 + 12.8, 198.6, 'Câu ' + (k + 1), 2.8, 'text-anchor="middle" font-weight="800" fill="' + INK + '"');
+      for (j = 0; j < 4; j++) s.push('<rect x="' + (x1 + 7 + j * 5.2 - 2.4) + '" y="199.6" width="4.8" height="4.4" fill="none" stroke="' + RED + '" stroke-width="0.4"/>');
+      for (i = 0; i < 12; i++) { T(x1 + 2.6, 206.95 + i * 4.75, TLN_ROWS[i] === '-' ? '−' : TLN_ROWS[i], 2.7, 'text-anchor="middle" font-weight="800" fill="' + RED + '"'); for (j = 0; j < 4; j++) C(L.tln[k][j][i], TLN_ROWS[i] === '-' ? '−' : TLN_ROWS[i]); }
     }
-    T(105, 272, 'Phiếu dùng cho Bảng Toán Số – chấm bằng camera điện thoại. Phần nào đề không có thì bỏ trống.', 2.5, 'text-anchor="middle" fill="#666"');
+    if (o.tl) T(105, 268, 'Phần tự luận (' + o.tl + ' câu) làm trên Phiếu làm bài tự luận / giấy thi riêng.', 3, 'text-anchor="middle" font-weight="700" fill="' + INK + '"');
+    T(105, 272.5, o.footer || 'Phiếu dùng cho Bảng Toán Số – chấm bằng camera điện thoại. Phần nào đề không có thì bỏ trống.', 2.5, 'text-anchor="middle" fill="#555"');
+    s.push('</svg>');
+    return s.join('');
+  }
+
+  /* ---------------- phiếu làm bài tự luận (viết tay) ---------------- */
+  function essaySVG(o) {
+    o = o || {}; var s = [], n = Math.max(0, Math.min(10, Math.round(+o.n || 0))), pts = o.pts || [], i, y;
+    var T = function (x, y, t, sz, extra) { s.push('<text x="' + x + '" y="' + y + '" font-size="' + (sz || 3) + '" ' + (extra || '') + '>' + esc(t) + '</text>'); };
+    var L = function (x1, y1, x2, y2, w, c) { s.push('<line x1="' + x1 + '" y1="' + y1 + '" x2="' + x2 + '" y2="' + y2 + '" stroke="' + (c || '#000') + '" stroke-width="' + (w || 0.3) + '"/>'); };
+    var p2 = function (x) { return (Math.round((+x || 0) * 100) / 100).toString().replace('.', ','); };
+    s.push('<svg xmlns="http://www.w3.org/2000/svg" width="210mm" height="297mm" viewBox="0 0 210 297" font-family="Times New Roman,serif"><rect width="210" height="297" fill="#fff"/>');
+    var page2 = !!o.cont;
+    if (!page2) {
+      T(15, 16, o.school || 'TRƯỜNG ……………', 3.6, 'font-weight="700"'); if (o.title) T(15, 21.5, o.title, 3.3, 'font-style="italic"');
+      T(195, 16, o.heading || 'PHIẾU LÀM BÀI TỰ LUẬN', 4.6, 'font-weight="700" text-anchor="end"'); if (o.sub) T(195, 21.5, o.sub, 3.2, 'text-anchor="end"');
+      T(15, 31, 'Họ và tên: ......................................................................', 3.6); T(132, 31, 'Lớp: ....................', 3.6);
+      T(15, 39, 'STT / Số báo danh: ...............', 3.6); T(85, 39, 'Mã đề: ...............', 3.6); T(132, 39, 'Phòng thi: ...............', 3.6);
+      var cols = n + 1, x0 = 15, w = Math.min(22, 120 / Math.max(1, cols)), y0 = 45;
+      T(x0, y0 + 3.8, 'Điểm', 3.4, 'font-weight="700"'); var tx = x0 + 14;
+      for (i = 0; i <= n; i++) { var x = tx + i * w; s.push('<rect x="' + x + '" y="' + y0 + '" width="' + w + '" height="15" fill="none" stroke="#000" stroke-width="0.3"/>'); L(x, y0 + 6, x + w, y0 + 6); T(x + w / 2, y0 + 4.4, i < n ? 'Câu ' + (i + 1) + (pts[i] != null && pts[i] !== '' ? ' (' + p2(pts[i]) + 'đ)' : '') : 'Tổng', w < 18 ? 2.5 : 2.9, 'text-anchor="middle" font-weight="700"'); }
+      var sx = tx + (n + 1) * w + 6; s.push('<rect x="' + sx + '" y="' + y0 + '" width="' + (195 - sx) + '" height="15" fill="none" stroke="#000" stroke-width="0.3"/>'); T(sx + (195 - sx) / 2, y0 + 4.4, 'Giám khảo (kí)', 2.9, 'text-anchor="middle" font-weight="700"');
+      T(105, 70, 'BÀI LÀM', 4.2, 'text-anchor="middle" font-weight="700"');
+      y = 78;
+    } else { T(105, 14, (o.heading || 'PHIẾU LÀM BÀI TỰ LUẬN') + ' (tiếp)', 3.6, 'text-anchor="middle" font-weight="700"'); T(15, 22, 'Họ và tên: .........................................................   STT/SBD: ...............   Mã đề: ...........', 3.3); y = 30; }
+    for (; y <= 285; y += 8) L(15, y, 195, y, 0.2, '#8a8a8a');
     s.push('</svg>');
     return s.join('');
   }
 
   /* ---------------- đại số: homography 4 điểm ---------------- */
-  function solve(A, b) { // Gauss, A n×n
+  function solve(A, b) {
     var n = b.length, M = A.map(function (r, i) { return r.concat([b[i]]); }), i, j, k;
     for (i = 0; i < n; i++) {
       var p = i; for (k = i + 1; k < n; k++) if (Math.abs(M[k][i]) > Math.abs(M[p][i])) p = k;
@@ -396,31 +501,52 @@ var BTSNet = (function () {
   }
   function apply(H, x, y) { var w = H[6] * x + H[7] * y + H[8]; return [(H[0] * x + H[1] * y + H[2]) / w, (H[3] * x + H[4] * y + H[5]) / w]; }
 
-  /* ---------------- ảnh → mức xám ---------------- */
-  function grayOf(src, maxW) {
+  /* ---------------- ảnh → mức xám (dùng lại canvas, bộ nhớ) ---------------- */
+  var POOL = {};
+  function canvasFor(key, w, h) {
+    var c = POOL[key];
+    if (!c) { c = POOL[key] = { cv: document.createElement('canvas') }; }
+    if (c.cv.width !== w || c.cv.height !== h) { c.cv.width = w; c.cv.height = h; c.cx = null; }
+    if (!c.cx) c.cx = c.cv.getContext('2d', { willReadFrequently: true });
+    return c;
+  }
+  function grayOf(src, maxW, withG) {
     var w0 = src.videoWidth || src.naturalWidth || src.width, h0 = src.videoHeight || src.naturalHeight || src.height;
     var s = Math.min(1, maxW / Math.max(w0, h0 * 0.75)), w = Math.max(1, Math.round(w0 * s)), h = Math.max(1, Math.round(h0 * s));
-    var cv = document.createElement('canvas'); cv.width = w; cv.height = h;
-    var cx = cv.getContext('2d', { willReadFrequently: true }); cx.drawImage(src, 0, 0, w, h);
-    var d = cx.getImageData(0, 0, w, h).data, g = new Uint8Array(w * h);
-    for (var i = 0, j = 0; i < g.length; i++, j += 4) g[i] = (d[j] * 218 + d[j + 1] * 38) >> 8; // kênh đỏ: nét in màu đỏ của phiếu gần như biến mất, chỉ còn vết tô
-    return { g: g, w: w, h: h, s: s };
+    var c = canvasFor('g' + maxW, w, h); c.cx.drawImage(src, 0, 0, w, h);
+    var d = c.cx.getImageData(0, 0, w, h).data, n = w * h;
+    var g = (c.g && c.g.length === n) ? c.g : (c.g = new Uint8Array(n));
+    var gg = null; if (withG) gg = (c.gg && c.gg.length === n) ? c.gg : (c.gg = new Uint8Array(n));
+    for (var i = 0, j = 0; i < n; i++, j += 4) {
+      g[i] = (d[j] * 218 + d[j + 1] * 38) >> 8; // kênh đỏ: nét in màu đỏ của phiếu gần như biến mất, chỉ còn vết tô
+      if (gg) gg[i] = (d[j] * 40 + d[j + 1] * 176 + d[j + 2] * 40) >> 8; // kênh lục: nét in đỏ hiện rõ (để căn khối ô)
+    }
+    return { g: g, gg: gg, w: w, h: h, s: s };
   }
 
   /* ---------------- tìm 4 ô định vị ---------------- */
-  function findMarkers(G) {
-    var w = G.w, h = G.h, g = G.g, n = w * h, I = new Float64Array((w + 1) * (h + 1)), x, y;
-    for (y = 0; y < h; y++) { var rs = 0; for (x = 0; x < w; x++) { rs += g[y * w + x]; I[(y + 1) * (w + 1) + x + 1] = I[y * (w + 1) + x + 1] + rs; } }
-    var R = Math.max(8, Math.round(Math.max(w, h) / 14)), dark = new Uint8Array(n);
+  var BUF = {};
+  function bufs(n, w, h) {
+    if (BUF.n !== n) { BUF = { n: n, I: new Int32Array((w + 1) * (h + 1)), dark: new Uint8Array(n), lab: new Int32Array(n), st: new Int32Array(n) }; }
+    else if (BUF.I.length !== (w + 1) * (h + 1)) BUF.I = new Int32Array((w + 1) * (h + 1));
+    return BUF;
+  }
+  function candidates(G) {
+    var w = G.w, h = G.h, g = G.g, n = w * h, B = bufs(n, w, h), I = B.I, dark = B.dark, lab = B.lab, st = B.st, x, y, W1 = w + 1;
+    for (x = 0; x <= w; x++) I[x] = 0;
+    for (y = 0; y < h; y++) { var rs = 0, ro = (y + 1) * W1, rp = y * W1; I[ro] = 0; for (x = 0; x < w; x++) { rs += g[y * w + x]; I[ro + x + 1] = I[rp + x + 1] + rs; } }
+    var R = Math.max(8, Math.round(Math.max(w, h) / 14));
     for (y = 0; y < h; y++) {
-      var y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1);
+      var y0 = Math.max(0, y - R), y1 = Math.min(h, y + R + 1), a0 = y0 * W1, a1 = y1 * W1;
       for (x = 0; x < w; x++) {
-        var x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1);
-        var m = (I[y1 * (w + 1) + x1] - I[y0 * (w + 1) + x1] - I[y1 * (w + 1) + x0] + I[y0 * (w + 1) + x0]) / ((x1 - x0) * (y1 - y0));
-        dark[y * w + x] = g[y * w + x] < m * 0.72 && g[y * w + x] < 150 ? 1 : 0;
+        var x0 = Math.max(0, x - R), x1 = Math.min(w, x + R + 1), v = g[y * w + x];
+        if (v >= 150) { dark[y * w + x] = 0; continue; }
+        var m = (I[a1 + x1] - I[a0 + x1] - I[a1 + x0] + I[a0 + x0]) / ((x1 - x0) * (y1 - y0));
+        dark[y * w + x] = v < m * 0.72 ? 1 : 0;
       }
     }
-    var lab = new Int32Array(n), st = new Int32Array(n), comps = [], id = 0;
+    lab.fill(0);
+    var comps = [], id = 0, D = Math.max(w, h);
     for (var p = 0; p < n; p++) {
       if (!dark[p] || lab[p]) continue;
       id++; var top = 0, area = 0, minx = w, maxx = 0, miny = h, maxy = 0, sx = 0, sy = 0; st[top++] = p; lab[p] = id;
@@ -431,75 +557,194 @@ var BTSNet = (function () {
         if (qx < w - 1 && dark[q + 1] && !lab[q + 1]) { lab[q + 1] = id; st[top++] = q + 1; }
         if (qy > 0 && dark[q - w] && !lab[q - w]) { lab[q - w] = id; st[top++] = q - w; }
         if (qy < h - 1 && dark[q + w] && !lab[q + w]) { lab[q + w] = id; st[top++] = q + w; }
+        if (top > n - 4) break;
       }
-      var bw = maxx - minx + 1, bh = maxy - miny + 1, D = Math.max(w, h);
-      if (bw >= D / 90 && bh >= D / 90 && bw <= D / 9 && bh <= D / 9 && bw / bh > 0.55 && bw / bh < 1.8 && area / (bw * bh) > 0.72) comps.push({ x: sx / area, y: sy / area, a: area, w: bw, h: bh });
+      var bw = maxx - minx + 1, bh = maxy - miny + 1;
+      if (bw >= D / 95 && bh >= D / 95 && bw <= D / 8 && bh <= D / 8 && bw / bh > 0.5 && bw / bh < 2 && area / (bw * bh) > 0.62)
+        comps.push({ x: sx / area, y: sy / area, a: area, w: bw, h: bh, fill: area / (bw * bh) });
     }
+    return comps;
+  }
+  function cross(o, a, b) { return (a.x - o.x) * (b.y - o.y) - (a.y - o.y) * (b.x - o.x); }
+  /* chọn bộ 4 ô tốt nhất theo hình học: lồi, gần hình chữ nhật 188×275, cỡ 4 ô gần bằng nhau, cạnh ô ≈ 7/188 cạnh phiếu */
+  function bestQuad(comps, w, h) {
     if (comps.length < 4) return null;
-    // bỏ các vết quá nhỏ so với vết lớn nhất (ô tô kín trên phiếu nhỏ hơn ô định vị nhiều)
-    var amax = Math.max.apply(null, comps.map(function (c) { return c.a; }));
-    comps = comps.filter(function (c) { return c.a > amax * 0.3; });
-    if (comps.length < 4) return null;
-    var pick = function (f) { var b = null, bv = -Infinity; comps.forEach(function (c) { var v = f(c); if (v > bv) { bv = v; b = c; } }); return b; };
-    var tl = pick(function (c) { return -(c.x + c.y); }), tr = pick(function (c) { return c.x - c.y; }), br = pick(function (c) { return c.x + c.y; }), bl = pick(function (c) { return c.y - c.x; });
-    var M = [tl, tr, br, bl]; if (new Set(M).size < 4) return null;
-    var d = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
-    var wq = (d(tl, tr) + d(bl, br)) / 2, hq = (d(tl, bl) + d(tr, br)) / 2, ratio = wq / hq;
-    if (ratio < 0.5 || ratio > 0.95 || wq < Math.max(w, h) * 0.25) return null;
-    var areaQ = Math.abs((tr.x - tl.x) * (bl.y - tl.y) - (tr.y - tl.y) * (bl.x - tl.x));
-    if (areaQ < w * h * 0.12) return null;
-    // kích thước ô so với khoảng cách: ô định vị 7mm, khoảng cách ngang 188mm
-    var ms = (tl.w + tr.w + br.w + bl.w) / 4; if (ms / wq < 0.018 || ms / wq > 0.08) return null;
-    return M.map(function (c) { return [c.x, c.y]; });
+    comps.sort(function (a, b) { return b.a * b.fill - a.a * a.fill; });
+    var C = comps.slice(0, 14), best = null, bs = -Infinity, n = C.length, i, j, k, l, all = [];
+    var cx = w / 2, cy = h / 2;
+    for (i = 0; i < n; i++) for (j = i + 1; j < n; j++) for (k = j + 1; k < n; k++) for (l = k + 1; l < n; l++) {
+      var P = [C[i], C[j], C[k], C[l]];
+      var amin = Math.min(P[0].a, P[1].a, P[2].a, P[3].a), amax = Math.max(P[0].a, P[1].a, P[2].a, P[3].a);
+      if (amax > amin * 2.6) continue;
+      var mx = (P[0].x + P[1].x + P[2].x + P[3].x) / 4, my = (P[0].y + P[1].y + P[2].y + P[3].y) / 4;
+      P.sort(function (a, b) { return Math.atan2(a.y - my, a.x - mx) - Math.atan2(b.y - my, b.x - mx); }); // thứ tự theo chiều kim đồng hồ (trục y hướng xuống)
+      // bắt đầu từ ô gần góc trên trái
+      var s0 = 0, sv = Infinity; for (var t = 0; t < 4; t++) { var v = P[t].x + P[t].y; if (v < sv) { sv = v; s0 = t; } }
+      var Q = [P[s0], P[(s0 + 1) % 4], P[(s0 + 2) % 4], P[(s0 + 3) % 4]]; // TL, TR, BR, BL
+      var c1 = cross(Q[0], Q[1], Q[2]), c2 = cross(Q[1], Q[2], Q[3]), c3 = cross(Q[2], Q[3], Q[0]), c4 = cross(Q[3], Q[0], Q[1]);
+      if (!(c1 > 0 && c2 > 0 && c3 > 0 && c4 > 0)) continue; // phải lồi
+      var d = function (a, b) { return Math.hypot(a.x - b.x, a.y - b.y); };
+      var top = d(Q[0], Q[1]), bot = d(Q[3], Q[2]), lef = d(Q[0], Q[3]), rig = d(Q[1], Q[2]);
+      var wq = (top + bot) / 2, hq = (lef + rig) / 2, ratio = wq / hq;
+      if (ratio < 0.48 || ratio > 0.98 || wq < Math.max(w, h) * 0.22) continue;
+      if (Math.min(top, bot) / Math.max(top, bot) < 0.55 || Math.min(lef, rig) / Math.max(lef, rig) < 0.55) continue;
+      var areaQ = (Math.abs(c1) + Math.abs(c3)) / 2; if (areaQ < w * h * 0.1) continue;
+      var ms = (Math.sqrt(Q[0].a) + Math.sqrt(Q[1].a) + Math.sqrt(Q[2].a) + Math.sqrt(Q[3].a)) / 4, rel = ms / wq;
+      if (rel < 0.016 || rel > 0.085) continue;
+      // điểm: hình dạng đúng tỉ lệ, cỡ đều, ô vuông đặc, phủ khung hình lớn
+      var sc = -Math.abs(Math.log(ratio / 0.6836)) * 3 - Math.abs(Math.log(rel / 0.0372)) * 1.2 - Math.log(amax / amin) * 1.5
+        + (Q[0].fill + Q[1].fill + Q[2].fill + Q[3].fill) / 4 * 2 + Math.log(areaQ / (w * h)) * 0.6
+        - Math.abs(Math.log(top / bot)) - Math.abs(Math.log(lef / rig));
+      all.push({ Q: Q, sc: sc }); if (sc > bs) { bs = sc; best = Q; }
+    }
+    var mk = function (o) { return { q: o.Q.map(function (c) { return [c.x, c.y]; }), size: o.Q.map(function (c) { return Math.sqrt(c.a); }), score: o.sc }; };
+    if (!best) return null;
+    all.sort(function (a, b) { return b.sc - a.sc; });
+    var r = mk(all[0]); r.alt = all.slice(1, 4).map(mk); return r;
+  }
+  function findMarkers(G) { var r = bestQuad(candidates(G), G.w, G.h); return r ? r.q : null; }
+  /* tinh chỉnh tâm ô định vị dưới điểm ảnh trên ảnh độ phân giải cao */
+  function refineMarker(G, p, sz) {
+    var w = G.w, h = G.h, g = G.g, R = Math.max(4, Math.round(sz * 1.05)), x0 = Math.max(0, Math.round(p[0] - R)), x1 = Math.min(w - 1, Math.round(p[0] + R)), y0 = Math.max(0, Math.round(p[1] - R)), y1 = Math.min(h - 1, Math.round(p[1] + R));
+    var mn = 255, mxv = 0, x, y, v;
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) { v = g[y * w + x]; if (v < mn) mn = v; if (v > mxv) mxv = v; }
+    if (mxv - mn < 40) return p;
+    var T = (mn + mxv) / 2, sw = 0, sx = 0, sy = 0;
+    for (y = y0; y <= y1; y++) for (x = x0; x <= x1; x++) { v = g[y * w + x]; if (v < T) { var wt = Math.min(1, (T - v) / ((T - mn) * 0.5 + 1)); sw += wt; sx += wt * x; sy += wt * y; } }
+    if (sw < sz * sz * 0.3) return p;
+    var q = [sx / sw, sy / sw];
+    return Math.hypot(q[0] - p[0], q[1] - p[1]) < sz * 0.6 ? q : p;
   }
 
   /* ---------------- đọc phiếu ---------------- */
-  function sampler(G, H) {
-    return function (b) {
-      var c = apply(H, b.x, b.y), e = apply(H, b.x + b.r, b.y), e2 = apply(H, b.x, b.y + b.r);
-      var rx = Math.hypot(e[0] - c[0], e[1] - c[1]) * 0.62, ry = Math.hypot(e2[0] - c[0], e2[1] - c[1]) * 0.62;
-      var sum = 0, cnt = 0, darkN = 0, vals = [];
+  function sampler(G, H, off) {
+    off = off || {};
+    return function (b, oxy) {
+      var bx = b.x + (oxy ? oxy[0] : 0), by = b.y + (oxy ? oxy[1] : 0);
+      var c = apply(H, bx, by), e = apply(H, bx + b.r, by), e2 = apply(H, bx, by + b.r);
+      var rx0 = Math.hypot(e[0] - c[0], e[1] - c[1]), ry0 = Math.hypot(e2[0] - c[0], e2[1] - c[1]);
+      var rx = rx0 * 0.62, ry = ry0 * 0.62;
+      var sum = 0, cnt = 0, vals = [];
       for (var dy = -ry; dy <= ry; dy += Math.max(0.7, ry / 6)) for (var dx = -rx; dx <= rx; dx += Math.max(0.7, rx / 6)) {
         if ((dx * dx) / (rx * rx) + (dy * dy) / (ry * ry) > 1) continue;
         var px = Math.round(c[0] + dx), py = Math.round(c[1] + dy); if (px < 0 || py < 0 || px >= G.w || py >= G.h) continue;
         var v = G.g[py * G.w + px]; sum += v; cnt++; vals.push(v);
       }
-      return cnt ? { m: sum / cnt, vals: vals, c: c, r: (rx + ry) / 2 / 0.62 } : { m: 255, vals: [], c: c, r: 1 };
+      // mức trắng tại chỗ: vòng ngoài ô (giấy), lấy phân vị cao để bỏ vết bút lem
+      var ow = [], R2 = b.r < 1.95 ? 1.36 : 1.4;
+      for (var t = 0; t < 20; t++) {
+        var a = t / 20 * Math.PI * 2, px2 = Math.round(c[0] + Math.cos(a) * rx0 * R2), py2 = Math.round(c[1] + Math.sin(a) * ry0 * R2);
+        if (px2 >= 0 && py2 >= 0 && px2 < G.w && py2 < G.h) ow.push(G.g[py2 * G.w + px2]);
+      }
+      ow.sort(function (p, q) { return p - q; });
+      var loc = ow.length ? ow[Math.floor(ow.length * 0.7)] : 255;
+      return cnt ? { m: sum / cnt, vals: vals, c: c, r: (rx + ry) / 2 / 0.62, loc: loc } : { m: 255, vals: [], c: c, r: 1, loc: loc };
     };
+  }
+  /* điểm khớp viền in của một khối ô với độ dời (mm): nền ngoài sáng – viền tối */
+  function ringScore(G, H, cells, ox, oy) {
+    var gg = G.gg, w = G.w, h = G.h, s = 0, n = 0, step = cells.length > 40 ? 2 : 1;
+    var at = function (x, y) { var px = Math.round(x), py = Math.round(y); return px < 0 || py < 0 || px >= w || py >= h ? -1 : gg[py * w + px]; };
+    for (var i = 0; i < cells.length; i += step) {
+      var b = cells[i], c = apply(H, b.x + ox, b.y + oy), e = apply(H, b.x + ox + b.r, b.y + oy), e2 = apply(H, b.x + ox, b.y + oy + b.r);
+      var ux = e[0] - c[0], uy = e[1] - c[1], vx = e2[0] - c[0], vy = e2[1] - c[1], dk = 0, br = 0, m = 0;
+      for (var t = 0; t < 12; t++) {
+        var a = t / 12 * Math.PI * 2, ca = Math.cos(a), sa = Math.sin(a), dx = ux * ca + vx * sa, dy = uy * ca + vy * sa;
+        var r1 = at(c[0] + dx * 0.84, c[1] + dy * 0.84), r2 = at(c[0] + dx, c[1] + dy), r3 = at(c[0] + dx * 1.16, c[1] + dy * 1.16);
+        var o1 = at(c[0] + dx * 1.5, c[1] + dy * 1.5), o2 = at(c[0] + dx * 0.45, c[1] + dy * 0.45);
+        if (r1 < 0 || r2 < 0 || r3 < 0 || o1 < 0 || o2 < 0) continue;
+        dk += Math.min(r1, r2, r3); br += Math.max(o1, o2); m++;
+      }
+      if (m > 6) { s += (br - dk) / m; n++; }
+    }
+    return n ? s / n : -1e9;
+  }
+  function search(G, H, cells, cx, cy, rng, st, base) {
+    var bv = base == null ? ringScore(G, H, cells, cx, cy) : base, bx = cx, by = cy;
+    for (var oy = -rng; oy <= rng + 1e-9; oy += st) for (var ox = -rng; ox <= rng + 1e-9; ox += st) {
+      if (!ox && !oy) continue; var v = ringScore(G, H, cells, cx + ox, cy + oy); if (v > bv) { bv = v; bx = cx + ox; by = cy + oy; }
+    }
+    return [bx, by, bv];
+  }
+  /* căn lại: khối (±1,6 mm) → cụm (±0,9 mm quanh khối). Trả về Map ô → độ dời (mm) và điểm khớp trung bình */
+  function alignBlocks(G, H) {
+    var map = new Map(), B = blocks(), tot = 0, cnt = 0;
+    if (!G.gg) return { map: map, fit: 99 };
+    B.forEach(function (bl) {
+      var base = ringScore(G, H, bl.cells, 0, 0), r = search(G, H, bl.cells, 0, 0, 1.75, 0.35, base);
+      r = search(G, H, bl.cells, r[0], r[1], 0.3, 0.15, r[2]);
+      var ok = r[2] > 5 && r[2] > base * 1.08 + 1; var bx = ok ? r[0] : 0, by = ok ? r[1] : 0, bv = ok ? r[2] : base;
+      bl.cells.forEach(function (c) { map.set(c, [bx, by]); });
+      bl.subs.forEach(function (sub) {
+        var b0 = ringScore(G, H, sub, bx, by), q = search(G, H, sub, bx, by, 0.9, 0.3, b0);
+        q = search(G, H, sub, q[0], q[1], 0.2, 0.1, q[2]);
+        if (q[2] > 5 && q[2] > b0 * 1.06 + 1) sub.forEach(function (c) { map.set(c, [q[0], q[1]]); });
+      });
+      tot += bv; cnt++;
+    });
+    return { map: map, fit: cnt ? tot / cnt : 0 };
   }
   function read(src, opts) {
     opts = opts || {};
-    var G0 = grayOf(src, 1000), mk = findMarkers(G0);
-    if (!mk) return { ok: false, why: 'Chưa thấy đủ 4 ô vuông đen ở 4 góc phiếu. Đặt phiếu phẳng, đủ sáng, vừa khung hình.' };
-    var G = grayOf(src, opts.maxW || 1700), k = G.s / G0.s;
-    var dst = mk.map(function (p) { return [p[0] * k, p[1] * k]; });
-    var H = homography(MARK, dst); if (!H) return { ok: false, why: 'Không xác định được khung phiếu.' };
+    var G0 = grayOf(src, 1000), q0 = bestQuad(candidates(G0), G0.w, G0.h);
+    if (!q0) return { ok: false, why: 'Chưa thấy đủ 4 ô vuông đen ở 4 góc phiếu. Đặt phiếu phẳng, đủ sáng, vừa khung hình.' };
+    var G = grayOf(src, opts.maxW || 1700, opts.align !== false), k = G.s / G0.s;
+    var tries = [q0].concat(q0.alt || []), dst = null, H = null, al = null, best = null;
+    for (var ti = 0; ti < tries.length; ti++) { // thử khung tốt nhất và vài khung dự phòng, giữ khung khớp viền in nhất
+      var qq = tries[ti];
+      var d1 = qq.q.map(function (p, i) { return refineMarker(G, [p[0] * k, p[1] * k], qq.size[i] * k); });
+      var H1 = homography(MARK, d1); if (!H1) continue;
+      var a1 = opts.align === false ? { map: new Map(), fit: 99 } : alignBlocks(G, H1);
+      if (!best || a1.fit > best.al.fit) best = { dst: d1, H: H1, al: a1 };
+      if (a1.fit >= 90) break; // khớp viền in rất tốt: đúng là phiếu (ảnh tốt ≈ 90–170)
+    }
+    if (best && best.al.fit >= 60) { dst = best.dst; H = best.H; al = best.al; }
+    if (!H) return { ok: false, fitBest: best ? Math.round(best.al.fit) : 0, why: 'Không nhận ra phiếu trả lời (có thể khung hình chưa đủ 4 góc hoặc phiếu bị che). Chụp lại cho thấy rõ cả 4 ô vuông đen.' };
     var L = layout(), S = sampler(G, H);
+    var offOf = function (cell) { return al.map.get(cell) || null; };
     var white = L.blank.map(function (b) { return S({ x: b.x, y: b.y, r: 1.5 }).m; }).sort(function (a, b) { return a - b; });
     var W0 = white[Math.floor(white.length * 0.6)];
     var black = MARK.map(function (m) { return S({ x: m[0], y: m[1], r: 2.5 }).m; }).reduce(function (a, b) { return a + b; }, 0) / 4;
     if (W0 - black < 40) return { ok: false, why: 'Ảnh quá tối hoặc mờ, chụp lại ở nơi sáng hơn.' };
-    var fill = function (b) { var r = S(b); return { f: Math.max(0, Math.min(1, (W0 - r.m) / (W0 - black))), c: r.c, r: r.r }; };
+    var fill = function (b, off) {
+      var r = S(b, off), wl = Math.max(black + 40, Math.min(255, Math.max(r.loc, W0 * 0.55)));
+      // mức trắng: ưu tiên giấy quanh ô (bù bóng đổ), không vượt quá mức trắng chung quá nhiều
+      var Wb = Math.min(wl, W0 + 25);
+      return { f: Math.max(0, Math.min(1, (Wb - r.m) / (Wb - black))), c: r.c, r: r.r };
+    };
     var TH = opts.th || 0.42, GAP = 0.18;
-    var one = function (cells) { // chọn 1 ô trong nhóm
-      var fs = cells.map(fill), best = -1, b2 = -1;
+    var one = function (cells) {
+      var fs = cells.map(function (b) { return fill(b, offOf(b)); }), best = -1, b2 = -1;
       fs.forEach(function (x, i) { if (best < 0 || x.f > fs[best].f) { b2 = best; best = i; } else if (b2 < 0 || x.f > fs[b2].f) b2 = i; });
       var top = fs[best].f, sec = b2 >= 0 ? fs[b2].f : 0;
       var v = top < TH ? -1 : sec >= TH && top - sec < GAP ? -2 : best; // -1 trống, -2 tô nhiều ô
       return { v: v, fs: fs };
     };
-    var out = { ok: true, H: H, scale: 1 / G.s, cells: [] };
-    var digits = function (grp) { var s = '', bad = false; grp.forEach(function (col) { var r = one(col); if (r.v === -2) bad = true; s += r.v >= 0 ? r.v : '_'; out.cells.push.apply(out.cells, r.fs.map(function (x, i) { return { c: x.c, r: x.r, on: i === r.v }; })); }); return { s: s, bad: bad }; };
+    var out = { ok: true, H: H, scale: 1 / G.s, cells: [], fit: al.fit, corners: dst.map(function (p) { return [p[0] / G.s, p[1] / G.s]; }) };
+    var push = function (r) { out.cells.push.apply(out.cells, r.fs.map(function (x, i) { return { c: x.c, r: x.r, on: i === r.v, f: x.f }; })); };
+    var digits = function (grp) { var s = '', bad = false; grp.forEach(function (col) { var r = one(col); if (r.v === -2) bad = true; s += r.v >= 0 ? r.v : '_'; push(r); }); return { s: s, bad: bad }; };
     var sb = digits(L.sbd), cd = digits(L.code);
     out.sbd = sb.s; out.code = cd.s; out.sbdBad = sb.bad || /_/.test(sb.s.replace(/^_+/, '')); out.codeBad = cd.bad || /_/.test(cd.s);
-    out.tn = L.tn.map(function (row) { var r = one(row); out.cells.push.apply(out.cells, r.fs.map(function (x, i) { return { c: x.c, r: x.r, on: i === r.v }; })); return r.v === -1 ? '' : r.v === -2 ? '*' : 'ABCD'[r.v]; });
-    out.ds = L.ds.map(function (q) { return q.map(function (it) { var r = one(it); out.cells.push.apply(out.cells, r.fs.map(function (x, i) { return { c: x.c, r: x.r, on: i === r.v }; })); return r.v === -1 ? '' : r.v === -2 ? '*' : r.v === 0 ? 'Đ' : 'S'; }).join(''); });
-    out.tln = L.tln.map(function (q) { var s = ''; q.forEach(function (col) { var r = one(col); out.cells.push.apply(out.cells, r.fs.map(function (x, i) { return { c: x.c, r: x.r, on: i === r.v }; })); s += r.v >= 0 ? TLN_ROWS[r.v] : r.v === -2 ? '?' : ' '; }); return s.trim(); });
-    out.pos = function (grp, a, b, c) { var L2 = layout(), cell = c == null ? L2[grp][a][b] : L2[grp][a][b][c]; var p = apply(H, cell.x, cell.y); return { x: p[0] / G.s, y: p[1] / G.s, r: (apply(H, cell.x + cell.r, cell.y)[0] - p[0]) / G.s }; };
+    out.tn = L.tn.map(function (row) { var r = one(row); push(r); return r.v === -1 ? '' : r.v === -2 ? '*' : 'ABCD'[r.v]; });
+    out.ds = L.ds.map(function (q) { return q.map(function (it) { var r = one(it); push(r); return r.v === -1 ? '' : r.v === -2 ? '*' : r.v === 0 ? 'Đ' : 'S'; }).join(''); });
+    out.tln = L.tln.map(function (q) { var s = ''; q.forEach(function (col) { var r = one(col); push(r); s += r.v >= 0 ? TLN_ROWS[r.v] : r.v === -2 ? '?' : ' '; }); return s.trim(); });
+    out.pos = function (grp, a, b, c) {
+      var L2 = layout(), cell = c == null ? L2[grp][a][b] : L2[grp][a][b][c], o = offOf(cell) || [0, 0];
+      var p = apply(H, cell.x + o[0], cell.y + o[1]); return { x: p[0] / G.s, y: p[1] / G.s, r: (apply(H, cell.x + o[0] + cell.r, cell.y + o[1])[0] - p[0]) / G.s };
+    };
     return out;
   }
   /* nhanh: chỉ dò 4 ô định vị (cho camera) */
-  function detect(src) { var G = grayOf(src, 640), mk = findMarkers(G); return mk ? mk.map(function (p) { return [p[0] / G.s, p[1] / G.s]; }) : null; }
+  function detect(src) { var G = grayOf(src, 640), r = bestQuad(candidates(G), G.w, G.h); return r ? r.q.map(function (p) { return [p[0] / G.s, p[1] / G.s]; }) : null; }
+  /* độ nét vùng giữa khung (phương sai Laplace) – để chỉ chụp khi ảnh không nhoè */
+  function sharpness(src, quad) {
+    var G = grayOf(src, 640), w = G.w, g = G.g, s = 0, s2 = 0, n = 0, x0, x1, y0, y1;
+    if (quad) { var xs = quad.map(function (p) { return p[0] * G.s; }), ys = quad.map(function (p) { return p[1] * G.s; }); x0 = Math.min.apply(null, xs); x1 = Math.max.apply(null, xs); y0 = Math.min.apply(null, ys); y1 = Math.max.apply(null, ys); }
+    else { x0 = 0; x1 = w; y0 = 0; y1 = G.h; }
+    var cx0 = Math.max(1, Math.round(x0 + (x1 - x0) * 0.25)), cx1 = Math.min(w - 2, Math.round(x1 - (x1 - x0) * 0.25)), cy0 = Math.max(1, Math.round(y0 + (y1 - y0) * 0.25)), cy1 = Math.min(G.h - 2, Math.round(y1 - (y1 - y0) * 0.25));
+    for (var y = cy0; y <= cy1; y += 2) for (var x = cx0; x <= cx1; x += 2) { var i = y * w + x, l = 4 * g[i] - g[i - 1] - g[i + 1] - g[i - w] - g[i + w]; s += l; s2 += l * l; n++; }
+    return n ? s2 / n - (s / n) * (s / n) : 0;
+  }
 
   /* vẽ kết quả lên ảnh: marks = [{grp,a,b,c,color}] */
   function overlay(canvas, res, marks) {
@@ -507,7 +752,7 @@ var BTSNet = (function () {
     marks.forEach(function (m) { var p = res.pos(m.grp, m.a, m.b, m.c); cx.strokeStyle = m.color; cx.beginPath(); cx.arc(p.x, p.y, Math.max(4, Math.abs(p.r) * 1.35), 0, Math.PI * 2); cx.stroke(); });
   }
 
-  W.BTSOMR = { layout: layout, sheetSVG: sheetSVG, read: read, detect: detect, overlay: overlay, homography: homography, apply: apply, TLN_ROWS: TLN_ROWS, MARK: MARK };
+  W.BTSOMR = { ver: 131, layout: layout, sheetSVG: sheetSVG, read: read, detect: detect, sharpness: sharpness, overlay: overlay, homography: homography, apply: apply, TLN_ROWS: TLN_ROWS, MARK: MARK, essaySVG: essaySVG, _blocks: blocks };
 })(window);
 
 </script>
@@ -590,6 +835,7 @@ var BTSKT = (function () {
     '.kt-who{font-size:20px;font-weight:800;background:#eef2ff;border-radius:12px;padding:12px;margin:6px 0 10px;text-align:center}' +
     '.kt-ban{position:fixed;left:50%;top:104px;transform:translateX(-50%);z-index:65;background:#dc2626;color:#fff;border-radius:14px;padding:10px 18px;font:800 17px system-ui;box-shadow:0 10px 24px #0004;pointer-events:none;white-space:nowrap}' +
     '.kt-guide{margin-top:12px;background:#f8fafc;border:1px solid #e2e8f0;border-radius:12px;padding:10px 12px;font-size:15px}.kt-guide summary{font-weight:800;cursor:pointer;color:#3730a3}.kt-guide ul{margin:8px 0 0;padding-left:20px}.kt-guide li{margin:5px 0}';
+  CSS += '.kt-sc .bx{position:relative;overflow:hidden;border-radius:14px;background:#000}.kt-sc .bx video{border-radius:0}.kt-sc canvas.ov{position:absolute;left:0;top:0;width:100%;height:100%;background:transparent!important;border-radius:0;pointer-events:none}.kt-sc .g{position:absolute;inset:5%;border:0!important;border-radius:0;pointer-events:none}.kt-sc .g i{position:absolute;width:15%;height:12%;border:0 solid #ffffffd0;filter:drop-shadow(0 0 2px #000a)}.kt-sc .g .c1{left:0;top:0;border-left-width:5px;border-top-width:5px;border-top-left-radius:10px}.kt-sc .g .c2{right:0;top:0;border-right-width:5px;border-top-width:5px;border-top-right-radius:10px}.kt-sc .g .c3{right:0;bottom:0;border-right-width:5px;border-bottom-width:5px;border-bottom-right-radius:10px}.kt-sc .g .c4{left:0;bottom:0;border-left-width:5px;border-bottom-width:5px;border-bottom-left-radius:10px}.kt-sc .g.ok i{border-color:#4ade80}.kt-sc .sc-hint{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);max-width:92%;background:#000000b0;color:#fff;font-size:14px;line-height:1.3;padding:6px 12px;border-radius:999px;text-align:center;pointer-events:none}.kt-sc .sc-ic{position:absolute;right:10px;top:10px;width:46px;height:46px;border-radius:50%;padding:0;font-size:22px;background:#000000a0;color:#fff;border:2px solid #ffffff80}.kt-sc .sc-ic.on{background:#facc15;color:#000;border-color:#facc15}.sc-res canvas{width:100%;border-radius:12px;display:block;background:#fff}.sc-bar{position:sticky;bottom:0;z-index:5;display:flex;gap:10px;padding:10px 0 4px;background:inherit}.sc-bar button{flex:1;min-height:52px;font-size:17px;font-weight:700;border-radius:12px}.sc-drop{background:transparent!important;color:#dc2626!important;border:2px solid #dc2626!important}.sc-hc summary{cursor:pointer;font-weight:700}.sc-hist{max-height:260px;overflow:auto;margin-top:8px;font-size:14px}.sc-hist>div{padding:5px 2px;border-bottom:1px solid #8884}';
 
   /* bản 120: hộp xác nhận ngay trong trang (thay hộp confirm của trình duyệt – chữ to, không làm trang mất tiêu điểm) */
   function sheet(title, body, btns) {
@@ -608,6 +854,7 @@ var BTSKT = (function () {
     if (!key || !P.r) { $app.innerHTML = ''; add($app, h('div', { class: 'card' }, h('h2', null, '⚠ Đường dẫn không hợp lệ'), h('p', null, 'Hãy quét lại mã QR thầy cô chiếu trên bảng.'))); return; }
     var SK = 'bts-kt:' + P.r, sid = (st(SK + ':sid')) || BTSNet.id(10); st(SK + ':sid', sid);
     if (P.kt === 'scan') return scanRole(key, sid, P, $app, $ttl, $dot);
+    try { if (window.BTSKX) BTSKX.load(); } catch (e) {}
     var S = { st: null, me: st(SK + ':me'), online: false, parts: {}, content: {}, ans: {}, n: 0, ackN: 0, viol: [], warn: null, done: null, view: null, endAt: 0 };
     var net = new BTSNet.Room({ room: P.r, key: key, broker: P.bu ? P.bu : (+P.b || 0), me: sid, onMsg: onMsg, onState: function (ok) { S.online = ok; $dot.classList.toggle('on', ok); if (ok) hello(); paint(); } });
     function hello() { net.toTeacher({ t: 'ktHello', sid: sid, me: S.me ? S.me.stt : null, v: 121 }); }
@@ -618,6 +865,7 @@ var BTSKT = (function () {
       if (!m || !m.t) return;
       if (m.t === 'kt') { var old = S.st; if (old && m.ts && old.ts > m.ts) return; S.st = m; if (old && old.id !== m.id) { S.me = null; st(SK + ':me', null); S.you = null; } syncEnd(m.left); if (S.me && !S.you && S.online) hello(); if (m.phase === 'end' && S.you && !S.done) submit('end'); paint(); return; }
       if (m.t === 'ktPart') { part(m); return; }
+      if (m.t === 'ktPartZ') { partZ(m); return; }
       if (kind !== 'direct') return;
       if (m.t === 'ktYou') {
         if (!m.ok) { S.me = null; st(SK + ':me', null); S.pickErr = m.why || 'Tên này đã có bạn khác chọn. Báo thầy cô để mở lại.'; paint(true); return; }
@@ -637,13 +885,19 @@ var BTSKT = (function () {
     /* đề: nhận theo từng mảnh (giữ sẵn trên máy chủ chuyển tiếp), thiếu mảnh thì xin thầy cô gửi lại */
     function need(code) {
       if (code == null || S.content[code]) return;
-      S.want = code; net.client.subscribe(net.base + 'D/' + code + '/+');
+      S.want = code; var Z = !!window.DecompressionStream;
       var c0 = st(SK + ':c:' + (S.st && S.st.id) + ':' + code); if (c0 && c0.qs) { S.content[code] = c0; paint(true); return; }
-      clearInterval(S.needT); S.needT = setInterval(function () {
+      net.client.subscribe(net.base + (Z ? 'Z/' : 'D/') + code + '/+');
+      var t0 = Date.now(), dSub = !Z;
+      var req = function () {
         if (S.content[code]) { clearInterval(S.needT); return; }
-        var p = S.parts[code], miss = []; if (p) for (var i = 0; i < p.n; i++) if (!p.d[i]) miss.push(i);
-        if (S.online) net.toTeacher({ t: 'ktGet', sid: sid, code: code, miss: p ? miss.slice(0, 6) : null });
-      }, 6000);
+        var zp = S.zparts && S.zparts[code];
+        if (!dSub && ((zp && zp.bad) || (!zp && Date.now() - t0 > 12000))) { dSub = true; net.client.subscribe(net.base + 'D/' + code + '/+'); }
+        var useZ = !dSub, p = useZ ? zp : S.parts[code], miss = []; if (p && p.busy) return;
+        if (p) for (var i = 0; i < p.n; i++) if (p.d[i] == null) miss.push(i);
+        if (S.online) net.toTeacher({ t: 'ktGet', sid: sid, code: code, z: useZ ? 1 : 0, miss: p ? miss.slice(0, 6) : null });
+      };
+      clearInterval(S.needT); S.needT = setInterval(req, 5000); setTimeout(req, 2500);
     }
     function part(m) {
       if (!S.st || m.id !== S.st.id) return;
@@ -654,6 +908,24 @@ var BTSKT = (function () {
         try { var s = ''; for (i = 0; i < p.n; i++) s += p.d[i]; S.content[m.code] = JSON.parse(s); try { st(SK + ':c:' + S.st.id + ':' + m.code, S.content[m.code]); } catch (e) {} } catch (e) { S.parts[m.code] = { n: m.n, d: {} }; }
         paint(true);
       } else if (S.you && S.you.code === m.code) paint();
+    }
+    /* bản 131: đề nén gzip (nhỏ hơn nhiều lần) – nhận trước; máy chưa giải nén được thì nhận bản thường */
+    function partZ(m) {
+      if (!S.st || m.id !== S.st.id || S.content[m.code] || !window.DecompressionStream) return;
+      S.zparts = S.zparts || {};
+      var p = S.zparts[m.code] = S.zparts[m.code] || { n: m.n, d: {} }; if (p.busy) return; p.n = m.n; p.d[m.i] = m.data;
+      var have = 0; for (var i = 0; i < p.n; i++) if (p.d[i] != null) have++;
+      var pr = Math.round(have * 100 / p.n); if (pr > (S.prog || 0)) { S.prog = pr; if (S.you && S.you.code === m.code) paint(); }
+      if (have < p.n) return;
+      p.busy = true;
+      try {
+        var s = ''; for (i = 0; i < p.n; i++) s += p.d[i];
+        var bin = atob(s), u = new Uint8Array(bin.length); for (i = 0; i < bin.length; i++) u[i] = bin.charCodeAt(i);
+        new Response(new Blob([u]).stream().pipeThrough(new DecompressionStream('gzip'))).text().then(function (t) {
+          if (S.content[m.code]) return; var c = JSON.parse(t); if (!c || !c.qs) throw new Error('bad');
+          S.content[m.code] = c; try { st(SK + ':c:' + S.st.id + ':' + m.code, c); } catch (e) {} paint(true);
+        }).catch(function () { S.zparts[m.code] = { n: m.n, d: {}, bad: true }; });
+      } catch (e) { S.zparts[m.code] = { n: m.n, d: {}, bad: true }; }
     }
 
     /* ---------- vẽ màn hình ---------- */
@@ -858,82 +1130,195 @@ var BTSKT = (function () {
     paint(true);
   }
 
-  /* ================= vai trò "chấm giấy" (điện thoại giáo viên) ================= */
+  /* ================= vai trò "chấm giấy" (điện thoại giáo viên) – bản 131 =================
+     - Phiên chấm được nhớ trên điện thoại 12 giờ: lỡ bấm quay lại / thoát trình duyệt / khoá máy vẫn quay lại được, không phải quét lại QR.
+     - Dò 4 ô vuông đen liên tục (~8 lần/giây), chỉ chụp khi khung đứng yên 2 lần liên tiếp và ảnh đủ nét.
+     - Chấm xong hiện bản xem trước: thầy cô bấm 💾 Lưu mới ghi vào bảng điểm, ✕ Huỷ để chấm lại (máy tính bản 131 trở lên).
+     - Sau khi lưu, ảnh phiếu đã đánh dấu được gửi về máy tính để lưu vào hồ sơ bài kiểm tra. */
   function scanRole(key, sid, P, $app, $ttl, $dot) {
     $ttl.textContent = 'Chấm phiếu bằng camera';
-    var net = new BTSNet.Room({ room: P.r, key: key, broker: P.bu ? P.bu : (+P.b || 0), me: sid, onMsg: function (m, kind) { onScan(m, kind); }, onState: function (ok) { S.net = ok; $dot.classList.toggle('on', ok); if (ok) hello(); else if (S.ok || S.okAt) { S.ok = false; msg.className = 'status bad'; msg.textContent = '⚠ Điện thoại mất mạng – đang nối lại… Phiếu đã chụp sẽ tự gửi lại khi có mạng.'; } } });
-    var S = { ok: false, busy: false, last: null, stream: null, hits: 0, okAt: 0, net: false };
-    var video = h('video', { playsinline: true, muted: true, autoplay: true }), guide = h('div', { class: 'g' }), msg = h('div', { class: 'status info' }, 'Đang kết nối với máy tính của thầy cô…');
-    var res = h('div'), file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', onchange: function (e) { var f = e.target.files[0]; if (!f) return; var im = new Image(); im.onload = function () { grade(im); }; im.src = URL.createObjectURL(f); e.target.value = ''; } });
-    var box = h('div', { class: 'card kt-sc' }, h('div', { class: 'bx' }, video, guide), msg, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: function () { file.click(); } }, '📷 Chụp ảnh'), h('button', { onclick: function () { S.last = null; res.innerHTML = ''; S.busy = false; cam(); } }, '▶ Tờ tiếp theo')), file);
-    $app.innerHTML = ''; add($app, box, res);
+    var SESS = 'bts-scan131', sess = st(SESS) || {};
+    if (sess.h !== location.hash) sess = { h: location.hash, done: [] };
+    sess.at = Date.now(); st(SESS, sess);
+    var S = { ok: false, busy: false, last: null, stream: null, hits: 0, okAt: 0, net: false, v: 0, prevQ: null, sharp: [], paused: false };
+    var net = new BTSNet.Room({ room: P.r, key: key, broker: P.bu ? P.bu : (+P.b || 0), me: sid, onMsg: function (m, kind) { onScan(m, kind); }, onState: function (ok) { S.net = ok; $dot.classList.toggle('on', ok); if (ok) hello(); else if (S.ok || S.okAt) { S.ok = false; say('bad', '⚠ Điện thoại mất mạng – đang nối lại… Phiếu đã chụp sẽ tự gửi lại khi có mạng.'); } } });
+    var video = h('video', { playsinline: true, muted: true, autoplay: true }), ov = h('canvas', { class: 'ov' }), guide = h('div', { class: 'g' }, h('i', { class: 'c1' }), h('i', { class: 'c2' }), h('i', { class: 'c3' }), h('i', { class: 'c4' }));
+    var msg = h('div', { class: 'status info' }, 'Đang kết nối với máy tính của thầy cô…'), hint = h('div', { class: 'sc-hint' }, 'Đưa cả tờ phiếu vào khung, 4 ô vuông đen nằm gần 4 góc');
+    var torchBtn = h('button', { class: 'sc-ic', style: 'display:none', title: 'Bật/tắt đèn', onclick: function () { torch(!S.torch); } }, '🔦');
+    var res = h('div'), file = h('input', { type: 'file', accept: 'image/*', capture: 'environment', style: 'display:none', onchange: function (e) { var f = e.target.files[0]; if (!f) return; var im = new Image(); im.onload = function () { S.busy = true; grade(im); }; im.src = URL.createObjectURL(f); e.target.value = ''; } });
+    var cnt = h('span', { class: 'kt-badge' }, ''), hist = h('div', { class: 'sc-hist' });
+    var camBox = h('div', { class: 'bx' }, video, ov, guide, hint, torchBtn);
+    var box = h('div', { class: 'card kt-sc' }, camBox, msg, h('div', { class: 'row', style: 'margin-top:10px' }, h('button', { onclick: function () { file.click(); } }, '📷 Chụp ảnh'), h('button', { onclick: function () { next(); } }, '▶ Tờ tiếp theo')), file);
+    var histCard = h('details', { class: 'card sc-hc' }, h('summary', null, 'Phiếu đã lưu trên điện thoại này ', cnt), hist);
+    $app.innerHTML = ''; add($app, box, res, histCard); paintHist();
+
+    /* giữ trang: nút quay lại của điện thoại không thoát khỏi trang chấm */
+    try { history.pushState({ sc: 1 }, ''); addEventListener('popstate', function () { history.pushState({ sc: 1 }, ''); if (S.last && !S.last.saved && S.last.got) { say('info', 'Phiếu này chưa lưu. Bấm 💾 Lưu điểm hoặc ✕ Huỷ.'); vib(30); } else banner('Đang ở trang chấm phiếu – trang vẫn mở, không cần quét lại mã'); }); } catch (e) {}
+    document.addEventListener('visibilitychange', function () {
+      if (document.hidden) { S.paused = true; return; }
+      S.paused = false; sess.at = Date.now(); st(SESS, sess); hello();
+      var dead = !S.stream || S.stream.getVideoTracks().every(function (t) { return t.readyState === 'ended'; });
+      if (dead) { S.stream = null; if (!S.busy) cam(); } else if (!S.busy) { try { video.play(); } catch (e) {} loop(); }
+    });
+
+    function say(cls, t) { msg.className = 'status ' + cls; msg.textContent = t; }
+    function paintHist() {
+      var d = sess.done || []; cnt.textContent = d.length ? d.length : ''; hist.innerHTML = '';
+      if (!d.length) { add(hist, h('p', { class: 'mute' }, 'Chưa có phiếu nào được lưu.')); return; }
+      d.slice().reverse().forEach(function (x) { add(hist, h('div', { class: 'kt-wr' }, h('b', null, (x.stt ? x.stt + '. ' : '') + (x.name || '')), ' – ' + (x.score || '') + (x.at ? ' · ' + new Date(x.at).toTimeString().slice(0, 5) : ''))); });
+    }
     function onScan(m, kind) { if (kind !== 'direct' || !m) return;
-      if (m.t === 'ktScanOK') { var was = S.ok; S.ok = true; S.okAt = Date.now(); S.tlMax = m.tl || ''; if (!was && !S.busy) { msg.className = 'status ok'; msg.textContent = '✅ Đã nối với máy tính: ' + (m.title || '') + '. Đưa phiếu vào khung, giữ yên.'; } else if (!was) { msg.className = 'status ok'; msg.textContent = '✅ Đã nối lại với máy tính.'; } }
-      else if (m.t === 'ktScanNo') { S.ok = false; msg.className = 'status bad'; msg.textContent = m.why || 'Máy tính chưa mở chế độ chấm giấy.'; }
+      if (m.t === 'ktScanOK') { var was = S.ok; S.ok = true; S.okAt = Date.now(); S.tlMax = m.tl || ''; S.v = +m.v || 0; if (m.title) { sess.title = m.title; st(SESS, sess); } if (!was && !S.busy) say('ok', '✅ Đã nối với máy tính: ' + (m.title || '') + '. Đưa phiếu vào khung, giữ yên.'); else if (!was) say('ok', '✅ Đã nối lại với máy tính.'); }
+      else if (m.t === 'ktScanNo') { S.ok = false; say('bad', m.why || 'Máy tính chưa mở chế độ chấm giấy.'); }
       else if (m.t === 'ktScanR' && S.last && m.id === S.last.id && !S.last.got) { S.okAt = Date.now(); S.ok = true; showRes(m); }
+      else if (m.t === 'ktScanSaved' && S.last && m.id === S.last.id && S.last.saving) { S.okAt = Date.now(); saved(m); }
+      else if (m.t === 'ktScanImgOK' && S.img && m.id === S.img.id) { S.img.ok = true; }
       else if (m.t === 'ktScanTlR' && S.tlq && m.id === S.tlq.id) { S.okAt = Date.now(); var q = S.tlq; S.tlq = null; clearTimeout(q.t); q.done(m); } }
-    function hello() { net.toTeacher({ t: 'ktScanHello', sid: sid, sk: P.sk }); }
-    setInterval(function () { // bản 121: hỏi lại máy tính định kì, báo khi mất kết nối
+    function hello() { net.toTeacher({ t: 'ktScanHello', sid: sid, sk: P.sk, v: 131 }); }
+    setInterval(function () {
       var now = Date.now(); if (!S.ok || now - S.okAt > 20000) hello();
-      if (S.ok && now - S.okAt > 30000) { S.ok = false; if (!S.last || S.last.got) { msg.className = 'status bad'; msg.textContent = '⚠ Không thấy máy tính trả lời. Kiểm tra máy tính còn mở mục Kiểm tra online và có Internet; điện thoại vẫn đang thử nối lại.'; } }
+      if (S.ok && now - S.okAt > 30000) { S.ok = false; if (!S.last || S.last.got) say('bad', '⚠ Không thấy máy tính trả lời. Kiểm tra máy tính còn mở mục Kiểm tra online và có Internet; điện thoại vẫn đang thử nối lại.'); }
+      if (now - sess.at > 60000) { sess.at = now; st(SESS, sess); }
     }, 4000);
+    function next() { if (S.last && S.last.got && !S.last.saved && S.last.pv && S.last.m && S.last.m.ok) drop(S.last); S.last = null; S.tlq = null; res.innerHTML = ''; S.busy = false; S.hits = 0; S.prevQ = null; say('ok', 'Đưa phiếu tiếp theo vào khung.'); cam(); }
+    function torch(on) { try { var tr = S.stream.getVideoTracks()[0]; tr.applyConstraints({ advanced: [{ torch: !!on }] }).then(function () { S.torch = !!on; torchBtn.classList.toggle('on', S.torch); }, function () {}); } catch (e) {} }
     function cam() {
-      if (S.stream) { video.play(); loop(); return; }
-      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { msg.textContent = 'Trình duyệt không mở được camera – dùng nút 📷 Chụp ảnh.'; return; }
-      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) { S.stream = s; video.srcObject = s; video.play(); BTSWake.set(true); loop(); }, function () { msg.className = 'status bad'; msg.textContent = 'Chưa được phép dùng camera – dùng nút 📷 Chụp ảnh.'; });
+      camBox.style.display = '';
+      if (S.stream) { try { video.play(); } catch (e) {} loop(); return; }
+      if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) { say('bad', 'Trình duyệt không mở được camera – dùng nút 📷 Chụp ảnh.'); return; }
+      navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment', width: { ideal: 1920 }, height: { ideal: 1080 } }, audio: false }).then(function (s) {
+        S.stream = s; video.srcObject = s; try { video.play(); } catch (e) {} BTSWake.set(true);
+        try { var tr = s.getVideoTracks()[0], c = tr.getCapabilities ? tr.getCapabilities() : {}; if (c.focusMode && c.focusMode.indexOf('continuous') >= 0) tr.applyConstraints({ advanced: [{ focusMode: 'continuous' }] }).catch(function () {}); if (c.torch) torchBtn.style.display = ''; } catch (e) {}
+        loop();
+      }, function () { say('bad', 'Chưa được phép dùng camera – dùng nút 📷 Chụp ảnh, hoặc cho phép camera trong cài đặt trình duyệt rồi tải lại trang.'); });
+    }
+    function drawQ(q) {
+      var w = video.clientWidth, hh = video.clientHeight; if (!w) return; if (ov.width !== w) ov.width = w; if (ov.height !== hh) ov.height = hh;
+      var cx = ov.getContext('2d'); cx.clearRect(0, 0, w, hh); if (!q) return;
+      var k = w / video.videoWidth; cx.lineWidth = 3; cx.strokeStyle = S.hits >= 1 ? '#4ade80' : '#facc15'; cx.fillStyle = S.hits >= 1 ? '#4ade8033' : '#facc1522';
+      cx.beginPath(); q.forEach(function (p, i) { if (i) cx.lineTo(p[0] * k, p[1] * k); else cx.moveTo(p[0] * k, p[1] * k); }); cx.closePath(); cx.fill(); cx.stroke();
+      q.forEach(function (p) { cx.beginPath(); cx.arc(p[0] * k, p[1] * k, 9, 0, 7); cx.fillStyle = '#16a34a'; cx.fill(); cx.lineWidth = 2; cx.strokeStyle = '#fff'; cx.stroke(); });
     }
     function loop() {
-      if (S.busy) return;
-      if (video.readyState >= 2) { var mk = null; try { mk = BTSOMR.detect(video); } catch (e) {} guide.classList.toggle('ok', !!mk); S.hits = mk ? S.hits + 1 : 0;
-        if (S.hits >= 2) { S.busy = true; var cv = document.createElement('canvas'); cv.width = video.videoWidth; cv.height = video.videoHeight; cv.getContext('2d').drawImage(video, 0, 0); grade(cv); return; } }
-      setTimeout(loop, 280);
+      if (S.busy || S.loopOn || S.paused) return;
+      S.loopOn = true;
+      setTimeout(function () {
+        S.loopOn = false; if (S.busy || S.paused) return;
+        if (video.readyState >= 2 && video.videoWidth) {
+          var q = null; try { q = BTSOMR.detect(video); } catch (e) {}
+          var diag = Math.hypot(video.videoWidth, video.videoHeight), still = false;
+          if (q && S.prevQ) { var mv = 0; for (var i = 0; i < 4; i++) mv = Math.max(mv, Math.hypot(q[i][0] - S.prevQ[i][0], q[i][1] - S.prevQ[i][1])); still = mv < diag * 0.012; }
+          S.hits = q ? (still ? S.hits + 1 : 0) : 0; S.prevQ = q;
+          guide.classList.toggle('ok', !!q); drawQ(q);
+          hint.textContent = !q ? 'Đưa cả tờ phiếu vào khung, 4 ô vuông đen nằm gần 4 góc' : S.hits ? 'Giữ yên…' : 'Đã thấy 4 góc – giữ yên điện thoại';
+          if (q && S.hits >= 2) {
+            var sh = 0; try { sh = BTSOMR.sharpness(video, q); } catch (e) {}
+            S.sharp.push(sh); if (S.sharp.length > 8) S.sharp.shift();
+            var best = Math.max.apply(null, S.sharp);
+            if (sh >= best * 0.6 || S.hits >= 6) { capture(); return; }
+            hint.textContent = 'Ảnh hơi nhoè – giữ yên thêm chút';
+          }
+        }
+        loop();
+      }, S.hits ? 90 : 120);
+    }
+    function capture() {
+      S.busy = true; var cv = document.createElement('canvas'); cv.width = video.videoWidth; cv.height = video.videoHeight; cv.getContext('2d').drawImage(video, 0, 0);
+      hint.textContent = 'Đang đọc phiếu…'; setTimeout(function () { grade(cv); }, 0);
     }
     function grade(src) {
-      S.busy = true; var r = BTSOMR.read(src);
-      if (!r.ok) { msg.className = 'status bad'; msg.textContent = r.why; S.busy = false; setTimeout(loop, 600); return; }
-      vib(40); try { video.pause(); } catch (e) {}
+      S.busy = true; var r; try { r = BTSOMR.read(src); } catch (e) { r = { ok: false, why: 'Lỗi đọc ảnh: ' + e.message }; }
+      if (!r.ok) { say('bad', r.why); S.busy = false; S.hits = 0; S.prevQ = null; drawQ(null); setTimeout(loop, 250); return; }
+      vib(40); try { video.pause(); } catch (e) {} drawQ(null);
       var cv = document.createElement('canvas'), w = src.videoWidth || src.naturalWidth || src.width, hh = src.videoHeight || src.naturalHeight || src.height, k = Math.min(1, 1400 / w);
       cv.width = Math.round(w * k); cv.height = Math.round(hh * k); cv.getContext('2d').drawImage(src, 0, 0, cv.width, cv.height);
-      S.last = { id: BTSNet.id(6), r: r, cv: cv, k: k };
+      S.last = { id: BTSNet.id(6), r: r, cv: cv, k: k, pv: S.v >= 131 };
       res.innerHTML = ''; add(res, h('div', { class: 'card' }, h('div', { class: 'status info' }, 'Đã đọc phiếu: STT ' + r.sbd + ' · mã đề ' + r.code + ' – đang chấm…')));
-      var L = S.last, pk = { t: 'ktScan', sid: sid, sk: P.sk, id: L.id, r: { sbd: r.sbd, code: r.code, sbdBad: r.sbdBad, codeBad: r.codeBad, tn: r.tn, ds: r.ds, tln: r.tln } };
-      var tries = 0, send = function () { // bản 121: gửi lại nếu chưa có trả lời (máy tính không chấm hai lần)
-        if (S.last !== L || L.got) return; tries++; net.toTeacher(pk);
-        if (tries === 3) { msg.className = 'status bad'; msg.textContent = 'Máy tính chưa trả lời – đang gửi lại… Kiểm tra máy tính còn mở mục Kiểm tra online và có Internet.'; }
+      var L = S.last, pk = { t: 'ktScan', sid: sid, sk: P.sk, id: L.id, pv: L.pv ? 1 : 0, r: { sbd: r.sbd, code: r.code, sbdBad: r.sbdBad, codeBad: r.codeBad, tn: r.tn, ds: r.ds, tln: r.tln } };
+      retry(L, pk, function () { return !L.got; }, function () {
+        res.innerHTML = ''; add(res, h('div', { class: 'card' }, h('div', { class: 'status bad' }, 'Chưa gửi được phiếu STT ' + r.sbd + ' về máy tính.'), h('p', { class: 'mute' }, 'Kiểm tra mạng của điện thoại và máy tính rồi bấm Gửi lại. Phiếu này chỉ được chấm một lần dù gửi nhiều lần.'),
+          h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { hello(); grade0(L, pk); } }, '↻ Gửi lại'), h('button', { onclick: function () { next(); } }, 'Bỏ qua, chấm tờ khác'))));
+      });
+    }
+    function grade0(L, pk) { retry(L, pk, function () { return !L.got; }, function () { say('bad', 'Máy tính chưa trả lời – kiểm tra mạng rồi bấm Gửi lại.'); }); }
+    function retry(L, pk, pending, fail) { // gửi lại nếu chưa có trả lời (máy tính không chấm/lưu hai lần)
+      var tries = 0, send = function () {
+        if (S.last !== L || !pending()) return; tries++; net.toTeacher(pk);
+        if (tries === 3) say('bad', 'Máy tính chưa trả lời – đang gửi lại… Kiểm tra máy tính còn mở mục Kiểm tra online và có Internet.');
         if (tries < 5) { setTimeout(send, 3500); return; }
-        setTimeout(function () { if (S.last !== L || L.got) return; res.innerHTML = ''; add(res, h('div', { class: 'card' }, h('div', { class: 'status bad' }, 'Chưa gửi được phiếu STT ' + r.sbd + ' về máy tính.'), h('p', { class: 'mute' }, 'Kiểm tra mạng của điện thoại và máy tính rồi bấm Gửi lại. Phiếu này chỉ được chấm một lần dù gửi nhiều lần.'),
-          h('div', { class: 'row' }, h('button', { class: 'pri', onclick: function () { tries = 0; hello(); send(); } }, '↻ Gửi lại'), h('button', { onclick: function () { S.last = null; res.innerHTML = ''; S.busy = false; cam(); } }, 'Bỏ qua, chấm tờ khác')))); }, 3500);
+        setTimeout(function () { if (S.last !== L || !pending()) return; fail(); }, 3500);
       };
       send();
     }
+    function mark(L, m) {
+      var cv = L.cv, k = L.k, cx = cv.getContext('2d');
+      (m.marks || []).forEach(function (x) { var p = L.r.pos(x[0], x[1], x[2], x[3]); cx.lineWidth = Math.max(3, cv.width / 300); cx.strokeStyle = x[4] ? '#16a34a' : '#dc2626'; cx.beginPath(); cx.arc(p.x * k, p.y * k, Math.max(5, Math.abs(p.r) * k * 1.4), 0, 7); cx.stroke(); });
+      if (m.ok) { var t = (m.stt ? m.stt + '. ' : '') + (m.name || '') + ' – ' + m.score; cx.font = '700 ' + Math.round(cv.width / 30) + 'px system-ui,sans-serif'; var tw = cx.measureText(t).width; cx.fillStyle = '#ffffffe6'; cx.fillRect(10, 10, tw + 24, cv.width / 22); cx.fillStyle = '#b91c1c'; cx.fillText(t, 22, 10 + cv.width / 30); }
+    }
     function showRes(m) {
-      S.last.got = true; var L = S.last, cv = L.cv, marks = [], k = L.k;
-      var pos = function (g, a, b, c) { var p = L.r.pos(g, a, b, c); return { x: p.x * k, y: p.y * k, r: p.r * k }; };
-      (m.marks || []).forEach(function (x) { var p = pos(x[0], x[1], x[2], x[3]); var cx = cv.getContext('2d'); cx.lineWidth = Math.max(3, cv.width / 300); cx.strokeStyle = x[4] ? '#16a34a' : '#dc2626'; cx.beginPath(); cx.arc(p.x, p.y, Math.max(5, Math.abs(p.r) * 1.4), 0, 7); cx.stroke(); });
+      var L = S.last; L.got = true; L.m = m; mark(L, m); camBox.style.display = 'none';
       res.innerHTML = '';
-      var card = h('div', { class: 'card' }, m.ok ? h('div', { class: 'status ok', style: 'font-size:22px' }, (m.stt ? m.stt + '. ' : '') + (m.name || '') + ' – ' + m.score + ' điểm') : h('div', { class: 'status bad' }, m.why || 'Không chấm được'),
-        m.ok ? h('p', { class: 'mute' }, 'Mã đề ' + m.code + ' · ' + (m.parts || '') + ' · đã lưu vào bảng điểm trên máy tính.') : null, cv);
+      var pv = L.pv && m.pv;
+      var head = m.ok ? h('div', { class: 'status ' + (pv ? 'info' : 'ok'), style: 'font-size:22px' }, (m.stt ? m.stt + '. ' : '') + (m.name || '') + ' – ' + m.score + ' điểm') : h('div', { class: 'status bad' }, m.why || 'Không chấm được');
+      var card = h('div', { class: 'card sc-res' }, head,
+        m.ok ? h('p', { class: 'mute' }, 'Mã đề ' + m.code + ' · ' + (m.parts || '') + (pv ? '' : ' · đã lưu vào bảng điểm trên máy tính.')) : null,
+        m.ok && m.had ? h('div', { class: 'status bad', style: 'font-size:15px' }, '⚠ Em này đã có điểm ' + m.had + '. Bấm Lưu sẽ thay bằng điểm của phiếu này.') : null,
+        L.cv);
       (m.wrong || []).forEach(function (w) { add(card, h('div', { class: 'kt-wr' }, h('b', null, w.lab + ': '), 'chọn ', h('b', { style: 'color:#dc2626' }, w.got || '(bỏ trống)'), ' – đúng ', h('b', { style: 'color:#16a34a' }, w.key), w.text ? h('div', { class: 'mute' }, w.text) : null)); });
-      if (m.ok && m.tl) add(card, tlBox(m));
-      add(card, h('button', { class: 'pri', onclick: function () { S.last = null; S.tlq = null; res.innerHTML = ''; S.busy = false; msg.className = 'status ok'; msg.textContent = 'Đưa phiếu tiếp theo vào khung.'; cam(); } }, '▶ Chấm tờ tiếp theo'));
-      add(res, card); res.scrollIntoView({ behavior: 'smooth' });
+      if (pv && m.ok) {
+        L.bar = h('div', { class: 'sc-bar' }, h('button', { class: 'pri sc-save', onclick: function () { save(L); } }, '💾 Lưu điểm'), h('button', { class: 'sc-drop', onclick: function () { drop(L); next(); } }, '✕ Huỷ, chấm lại'));
+        add(card, h('p', { class: 'mute', style: 'margin:10px 0 0' }, 'Xem lại các ô khoanh trên ảnh: xanh là đúng, đỏ là sai. Đúng thì bấm Lưu; thấy đọc nhầm thì bấm Huỷ để chụp lại.'));
+        add(res, card, L.bar);
+      } else {
+        if (pv && !m.ok) add(card, h('button', { class: 'pri', onclick: function () { drop(L); next(); } }, '↻ Chấm lại phiếu này'));
+        if (!pv && m.ok) { done(L, m); if (m.tl) add(card, tlBox(m)); }
+        add(card, h('button', { class: pv ? '' : 'pri', onclick: function () { next(); } }, '▶ Chấm tờ tiếp theo'));
+        add(res, card);
+      }
+      res.scrollIntoView({ behavior: 'smooth' });
+    }
+    function done(L, m) { sess.done = (sess.done || []).filter(function (x) { return String(x.stt) !== String(m.stt); }); sess.done.push({ stt: m.stt, name: m.name, score: m.score, at: Date.now() }); if (sess.done.length > 200) sess.done.shift(); st(SESS, sess); paintHist(); }
+    function save(L) {
+      if (L.saving || L.saved) return; L.saving = true;
+      L.bar.innerHTML = ''; add(L.bar, h('div', { class: 'status info', style: 'flex:1;margin:0' }, 'Đang lưu vào bảng điểm…'));
+      retry(L, { t: 'ktScanSave', sid: sid, sk: P.sk, id: L.id }, function () { return !L.saved; }, function () {
+        L.saving = false; L.bar.innerHTML = ''; add(L.bar, h('button', { class: 'pri sc-save', onclick: function () { save(L); } }, '↻ Lưu lại'), h('button', { class: 'sc-drop', onclick: function () { drop(L); next(); } }, '✕ Huỷ'));
+        say('bad', 'Máy tính chưa xác nhận đã lưu – kiểm tra mạng rồi bấm Lưu lại.');
+      });
+    }
+    function saved(m) {
+      var L = S.last; L.saving = false;
+      if (!m.ok) { L.bar.innerHTML = ''; add(L.bar, h('div', { class: 'status bad', style: 'flex:1;margin:0' }, m.why || 'Chưa lưu được.'), h('button', { class: 'pri', onclick: function () { next(); } }, '↻ Chấm lại')); return; }
+      L.saved = true; vib([30, 40, 30]); done(L, L.m);
+      L.bar.innerHTML = ''; add(L.bar, h('div', { class: 'status ok', style: 'flex:1;margin:0;font-size:17px' }, '✓ Đã lưu điểm ' + L.m.score), h('button', { class: 'pri', onclick: function () { next(); } }, '▶ Tờ tiếp theo'));
+      if (m.tl || L.m.tl) L.bar.parentNode.insertBefore(tlBox(Object.assign({}, L.m, { tl: m.tl || L.m.tl })), L.bar.nextSibling);
+      say('ok', '✓ Đã lưu. Bấm Tờ tiếp theo khi sẵn sàng.');
+      sendImg(L);
+    }
+    function drop(L) { if (!L || L.dropped) return; L.dropped = true; var pk = { t: 'ktScanDrop', sid: sid, sk: P.sk, id: L.id }; net.toTeacher(pk); setTimeout(function () { net.toTeacher(pk); }, 1500); }
+    function sendImg(L) { // gửi ảnh phiếu đã đánh dấu về máy tính (để lưu hồ sơ)
+      var d; try { var c = L.cv, k2 = Math.min(1, 1200 / c.width), c2 = document.createElement('canvas'); c2.width = Math.round(c.width * k2); c2.height = Math.round(c.height * k2); c2.getContext('2d').drawImage(c, 0, 0, c2.width, c2.height); d = c2.toDataURL('image/jpeg', 0.8).split(',')[1]; } catch (e) { return; }
+      var CH = 28000, n = Math.ceil(d.length / CH), I = S.img = { id: L.id, ok: false }, round = 0;
+      var go = function () { if (S.img !== I || I.ok) return; round++; var i = 0; (function one() { if (S.img !== I || I.ok || i >= n) { if (!I.ok && round < 3) setTimeout(go, 12000); return; } net.toTeacher({ t: 'ktScanImg', sid: sid, sk: P.sk, id: L.id, i: i, n: n, d: d.slice(i * CH, (i + 1) * CH) }); i++; setTimeout(one, 140); })(); };
+      go();
     }
     function tlBox(m) { // bản 121: nhập điểm tự luận của em vừa chấm
-      var st = h('div', { class: 'mute' }, m.tl.v !== '' && m.tl.v != null ? 'Đã có điểm tự luận: ' + m.tl.v + '. Sửa nếu cần.' : 'Gõ điểm tự luận (0 – ' + m.tl.max + ') rồi bấm Lưu.');
+      var stt = h('div', { class: 'mute' }, m.tl.v !== '' && m.tl.v != null ? 'Đã có điểm tự luận: ' + m.tl.v + '. Sửa nếu cần.' : 'Gõ điểm tự luận (0 – ' + m.tl.max + ') rồi bấm Lưu.');
       var inp = h('input', { type: 'text', inputmode: 'decimal', maxlength: '6', autocomplete: 'off', value: m.tl.v || '', placeholder: '0 – ' + m.tl.max, style: 'width:110px;font-size:22px;text-align:center' });
       var bt = h('button', { class: 'pri', onclick: function () {
-        var v = inp.value.trim().replace(',', '.'), x = +v; if (v !== '' && (!isFinite(x) || x < 0 || x > +String(m.tl.max).replace(',', '.') + 1e-9)) { st.className = 'status bad'; st.textContent = 'Điểm tự luận phải từ 0 đến ' + m.tl.max + '.'; return; }
+        var v = inp.value.trim().replace(',', '.'), x = +v; if (v !== '' && (!isFinite(x) || x < 0 || x > +String(m.tl.max).replace(',', '.') + 1e-9)) { stt.className = 'status bad'; stt.textContent = 'Điểm tự luận phải từ 0 đến ' + m.tl.max + '.'; return; }
         var id = BTSNet.id(6), pk = { t: 'ktScanTl', sid: sid, sk: P.sk, id: id, stt: m.sttN, v: v }, n = 0;
-        st.className = 'status info'; st.textContent = 'Đang lưu…'; bt.disabled = true;
-        var q = { id: id, done: function (r) { bt.disabled = false; if (r.ok) { st.className = 'status ok'; st.textContent = '✓ Đã lưu tự luận ' + (r.v === '' ? '(đã xoá)' : r.v + ' điểm') + (r.total !== '' ? ' · Tổng: ' + r.total + ' điểm' : ''); vib(30); } else { st.className = 'status bad'; st.textContent = r.why || 'Chưa lưu được.'; } } };
-        var go = function () { if (S.tlq !== q) return; n++; net.toTeacher(pk); if (n < 5) q.t = setTimeout(go, 3000); else { S.tlq = null; bt.disabled = false; st.className = 'status bad'; st.textContent = 'Máy tính chưa trả lời – bấm Lưu lại khi có mạng.'; } };
+        stt.className = 'status info'; stt.textContent = 'Đang lưu…'; bt.disabled = true;
+        var q = { id: id, done: function (r) { bt.disabled = false; if (r.ok) { stt.className = 'status ok'; stt.textContent = '✓ Đã lưu tự luận ' + (r.v === '' ? '(đã xoá)' : r.v + ' điểm') + (r.total !== '' ? ' · Tổng: ' + r.total + ' điểm' : ''); vib(30); } else { stt.className = 'status bad'; stt.textContent = r.why || 'Chưa lưu được.'; } } };
+        var go = function () { if (S.tlq !== q) return; n++; net.toTeacher(pk); if (n < 5) q.t = setTimeout(go, 3000); else { S.tlq = null; bt.disabled = false; stt.className = 'status bad'; stt.textContent = 'Máy tính chưa trả lời – bấm Lưu lại khi có mạng.'; } };
         S.tlq = q; go();
       } }, 'Lưu điểm tự luận');
       inp.addEventListener('keydown', function (e) { if (e.key === 'Enter') bt.click(); });
-      return h('div', { class: 'card', style: 'margin:12px 0;background:#f5f3ff' }, h('b', null, '✍ Điểm tự luận (tối đa ' + m.tl.max + ')'), h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, inp, bt), st);
+      return h('div', { class: 'card', style: 'margin:12px 0;background:#f5f3ff' }, h('b', null, '✍ Điểm tự luận (tối đa ' + m.tl.max + ')'), h('div', { class: 'row', style: 'margin-top:8px;align-items:center' }, inp, bt), stt);
     }
     cam();
   }
+
   return { start: start };
 })();
 
@@ -1479,6 +1864,7 @@ function enhanceContent(root){
 
   /* bản 117: vectơ, mũ góc, gạch trên, ngoặc hệ, ℝ… hiển thị đúng trên mọi điện thoại */
   try{if(window.BTSMathFix)BTSMathFix.prep(root)}catch(e){}
+  try{if(window.BTSKX)BTSKX.go(root)}catch(e){}
 
   /* 2. Khôi phục chỉ số mũ cho hàm lượng giác/logarit nếu bị dính liền */
   // Preserve the source notation, including sin2x.
@@ -1596,6 +1982,7 @@ var P={};(location.hash.slice(1)+'&'+location.search.slice(1)).split('&').forEac
 if(P.kt&&window.BTSKT){BTSKT.start({P:P,clean:clean,enh:typeof enhanceContent==='function'?enhanceContent:null,$app:$app,$ttl:$ttl,$who:$who,$dot:$dot});return}
 if(!P.r||!P.k){
   $app.innerHTML='';$app.appendChild(h('div',{class:'card'},h('div',{class:'big'},'📷'),h('h2',null,'Quét mã QR trên bảng'),h('p',{class:'mute'},'Dùng camera điện thoại quét mã QR thầy cô chiếu trên bảng, hoặc mở đường dẫn thầy cô gửi trong nhóm lớp.')));
+  try{var ss=JSON.parse(store('bts-scan131')||'null');if(ss&&ss.h&&/kt=scan/.test(ss.h)&&Date.now()-(ss.at||0)<12*3600e3){$app.insertBefore(h('div',{class:'card',style:'border:2px solid #4f46e5'},h('h2',null,'📱 Tiếp tục chấm phiếu'),h('p',{class:'mute'},(ss.title?ss.title+' · ':'')+'đã lưu '+((ss.done||[]).length)+' phiếu trên điện thoại này'),h('button',{class:'pri',style:'width:100%;min-height:50px;font-size:17px',onclick:function(){location.hash=ss.h.replace(/^#/,'');location.reload()}},'Mở lại trang chấm (không cần quét mã)')),$app.firstChild)}}catch(e){}
   return;
 }
 var room=P.r,key;try{key=BTSNet.unb64u(P.k)}catch(e){key=null}
