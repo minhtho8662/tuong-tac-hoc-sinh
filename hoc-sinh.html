@@ -1610,7 +1610,60 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
   Chan.prototype.sub = function (s) { this.room.client.subscribe(this.base + s); };
   Chan.prototype.close = function () { try { this.room.close(); } catch (e) {} };
 
-  W.BTSKOS = { V: 166, hash: hash, rng: rng, shuffle: shuffle, fold: fold, dsNorm: dsNorm, tlnNorm: tlnNorm, tlnEq: tlnEq, DS_PTS: DS_PTS, ORD: ORD, PART: PART, PSHORT: PSHORT, LV: LV,
+  /* bản 175: lời giải đổi nhãn theo phương án đã xáo. perm[vị trí mới] = chỉ số phương án gốc.
+     Trắc nghiệm: "Chọn C", "đáp án C", "phương án C", "loại A và D", dòng "A. …/A sai…", "(A)".
+     Đúng/Sai: "a)", "ý a", "mệnh đề a", dòng "a. …"; các dòng a) b) c) d) liền nhau được xếp lại theo thứ tự mới.
+     Không đụng tới công thức $…$, thẻ HTML, kí hiệu &…; */
+  function relab175(sol, k, perm) {
+    if (!sol || !perm || perm.length < 2 || (k !== 'tn' && k !== 'ds')) return sol;
+    var n = perm.length, same = true, inv = [], i;
+    for (i = 0; i < n; i++) { if (perm[i] !== i) same = false; inv[perm[i]] = i; }
+    if (same) return sol;
+    var A = k === 'ds' ? 'abcdefgh' : 'ABCDEFGH', WC = '0-9A-Za-z\\u00C0-\\u024F\\u1E00-\\u1EFF';
+    var NW = '(?![' + WC + "('_])", BEF = '(^|[^' + WC + '$\\\\])';
+    var L = '[' + A.slice(0, n) + ']';
+    var mapc = function (ch) { var j = A.indexOf(ch); return j >= 0 && j < n && inv[j] != null ? A.charAt(inv[j]) : ch; };
+    var pats = k === 'tn' ? [
+      new RegExp('((?:ch[ọo]n|[đd][áa]p [áa]n(?: [đd][úu]ng)?|ph[ưu][ơo]ng [áa]n(?: [đd][úu]ng)?|lo[ạa]i)\\s*(?:l[àa]\\s*)?(?:[đd][áa]p [áa]n\\s*|ph[ưu][ơo]ng [áa]n\\s*)?[:.]?\\s*)((?:' + L + NW + '(?:\\s*(?:,|;|\\/|v[àa]|ho[ặa]c|hay)\\s*(?=' + L + NW + '))?)+)', 'gi'),
+      new RegExp(BEF + '(' + L + ')(?=\\s+(?:sai|[đd][úu]ng|kh[ôo]ng [đd][úu]ng|b[ịi] lo[ạa]i)(?![' + WC + ']))', 'g'),
+      new RegExp('(\\()(' + L + ')(?=\\))', 'g')
+    ] : [
+      new RegExp(BEF + '(' + L + ')(?=\\))', 'g'),
+      new RegExp('((?:\\b[ýÝ]|[ýÝ]|m[ệe]nh [đd][ềe]|kh[ẳa]ng [đd][ịi]nh|ph[áa]t bi[ểe]u|nh[ậa]n [đd][ịi]nh|c[âa]u)\\s+)((?:' + L + NW + '(?:\\s*(?:,|;|\\/|v[àa]|ho[ặa]c|hay)\\s*(?=' + L + NW + '))?)+)', 'gi')
+    ];
+    var lineStart = k === 'tn' ? new RegExp('^(\\s*(?:[-+•*–]\\s*)?(?:ph[ưu][ơo]ng [áa]n\\s+)?)(' + L + ')(?=\\s*[.):])', 'i')
+                               : new RegExp('^(\\s*(?:[-+•*–]\\s*)?)(' + L + ')(?=\\s*[.:]\\s)');
+    var fix = function (t, atLine) {
+      var mark = {}, m, re, j;
+      var add = function (start, grp) { for (var q = 0; q < grp.length; q++) { var c = grp.charAt(q); if (A.indexOf(c) >= 0 && A.indexOf(c) < n) mark[start + q] = 1; } };
+      for (j = 0; j < pats.length; j++) { re = pats[j]; re.lastIndex = 0; while ((m = re.exec(t))) { add(m.index + m[1].length, m[2]); if (!m[0].length) re.lastIndex++; } }
+      if (atLine) { m = lineStart.exec(t); if (m) add(m[1].length, m[2]); }
+      var o = ''; for (j = 0; j < t.length; j++) o += mark[j] ? mapc(t.charAt(j)) : t.charAt(j); return o;
+    };
+    var parts = String(sol).split(/(\$\$[\s\S]*?\$\$|\$[^$]*\$|\\\([\s\S]*?\\\)|\\\[[\s\S]*?\\\]|<[^>]*>|&[#a-zA-Z0-9]+;)/);
+    var isBlk = function (t) { return /^<\/?(br|p|div|li|tr|td|h\d)\b/i.test(t); };
+    var atStart = function (i) { for (var j = i - 1; j >= 0; j -= 2) { var tok = parts[j]; if (isBlk(tok)) return true; if (!/^<\/?(b|strong|i|em|u|span)\b/i.test(tok) || /\S/.test(parts[j - 1] || '')) return false; } return true; };
+    for (i = 0; i < parts.length; i += 2) {
+      var segs = parts[i].split('\n'), bl = atStart(i);
+      for (var s = 0; s < segs.length; s++) segs[s] = fix(segs[s], s > 0 || bl);
+      parts[i] = segs.join('\n');
+    }
+    var out = parts.join('');
+    if (k === 'ds') {   /* xếp lại các dòng a) b) c) d) liền nhau cho đúng thứ tự mới */
+      var lines = out.split(/(<br\s*\/?>|\n)/i), idx = [], labs = [], first = -1, last = -1, ok = true;
+      for (i = 0; i < lines.length; i += 2) {
+        var mm = /^\s*(?:<[^>]+>\s*)*([a-h])\)/.exec(lines[i]);
+        if (mm && A.indexOf(mm[1]) < n) { if (first < 0) first = i; else if (last !== i - 2) ok = false; last = i; if (labs.indexOf(mm[1]) >= 0) ok = false; labs.push(mm[1]); idx.push(i); }
+      }
+      if (ok && idx.length > 1) {
+        var blk = idx.map(function (x) { return lines[x]; }), ord = blk.slice().sort(function (x, y) { return /([a-h])\)/.exec(x.replace(/<[^>]+>/g, ''))[1] < /([a-h])\)/.exec(y.replace(/<[^>]+>/g, ''))[1] ? -1 : 1; });
+        idx.forEach(function (x, j) { lines[x] = ord[j]; });
+        out = lines.join('');
+      }
+    }
+    return out;
+  }
+  W.BTSKOS = { V: 166, hash: hash, relab: relab175, rng: rng, shuffle: shuffle, fold: fold, dsNorm: dsNorm, tlnNorm: tlnNorm, tlnEq: tlnEq, DS_PTS: DS_PTS, ORD: ORD, PART: PART, PSHORT: PSHORT, LV: LV,
     pick: pick, layout: layout, grade: grade, qmap: qmap, answered: answered, full: full, rd2: rd2,
     b64: b64, unb64: unb64, encObj: encObj, decObj: decObj, wrap: wrap, unwrap: unwrap, pinHash: pinHash, Chan: Chan, CH: 30000, seal: seal, unseal: unseal };
 })(window);
@@ -2057,7 +2110,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
       if (!checked) card.appendChild(h('button', { class: 'pri', onclick: function () { if (!K.answered(q, a.ans[L.id]) && q.k !== 'tl') { toast('Em chưa trả lời câu này.'); return; } a.chk[L.id] = 1; save(); pub(); renderExam(); } }, 'Kiểm tra'));
       else {
         if (q.k === 'tl' && key) card.appendChild(h('div', { class: 'ko-sol' }, h('b', null, 'Đáp số: '), ihtml(key)));
-        var sol = (S.C.sol || {})[L.id]; if (sol) card.appendChild(h('details', { class: 'ko-sol', open: 'open' }, h('summary', null, 'Lời giải'), html(sol)));
+        var sol = (S.C.sol || {})[L.id]; if (sol) card.appendChild(h('details', { class: 'ko-sol', open: 'open' }, h('summary', null, 'Lời giải'), html(K.relab ? K.relab(sol, q.k, L.perm) : sol)));
       }
     }
   }
@@ -2231,7 +2284,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
       else if (q.k === 'tln') { card.appendChild(h('p', null, 'Em trả lời: ', h('b', null, v || '(bỏ trống)'))); if (key) card.appendChild(h('div', { class: 'ko-key' }, 'Đáp số đúng: ' + String(key).split('|')[0])); }
       else { var o = v || {}; card.appendChild(h('p', { style: 'white-space:pre-wrap' }, o.t || '(không có phần viết)')); if (key) card.appendChild(h('div', { class: 'ko-sol' }, h('b', null, 'Đáp số: '), ihtml(key))); }
       if (fb[L.id]) card.appendChild(h('div', { class: 'ko-fb' }, '💬 ' + fb[L.id]));
-      if (keyOk && sols[L.id] && !(hideW && d && !d.ok)) { var det = h('details', { class: 'ko-sol' }, h('summary', null, bad ? '💡 Lời giải (xem kĩ câu này)' : 'Lời giải'), html(sols[L.id])); if (bad || onlyWrong) det.open = true; card.appendChild(det); }
+      if (keyOk && sols[L.id] && !(hideW && d && !d.ok)) { var det = h('details', { class: 'ko-sol' }, h('summary', null, bad ? '💡 Lời giải (xem kĩ câu này)' : 'Lời giải'), html(K.relab ? K.relab(sols[L.id], q.k, L.perm) : sols[L.id])); if (bad || onlyWrong) det.open = true; card.appendChild(det); }
     });
     if (LAY.length > 4) $m.appendChild(h('button', { style: 'width:100%;margin:6px 0 20px', onclick: function () { lastV = ''; paint(true); } }, '← Quay lại'));
     try { W.scrollTo(0, 0); } catch (e) {}
