@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <title>Bảng Toán Số · Học sinh</title>
-<meta name="bts-version" content="186">
+<meta name="bts-version" content="189">
 <meta name="description" content="Bấm để mở bài thầy cô giao. Làm ngay trên điện thoại, không cần cài ứng dụng.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Toán Số">
@@ -1429,7 +1429,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
   function shuffle(a, r) { a = a.slice(); for (var i = a.length - 1; i > 0; i--) { var j = Math.floor(r() * (i + 1)), t = a[i]; a[i] = a[j]; a[j] = t; } return a; }
   var fold = function (s) { return String(s || '').normalize('NFD').replace(/[̀-ͯ]/g, '').replace(/[đĐ]/g, 'd').toLowerCase().replace(/\s+/g, ' ').trim(); };
   var dsNorm = function (s) { s = String(s || '').toUpperCase().replace(/Đ|D(?=[^A-Z]|$)/g, 'Đ'); var m = s.match(/[ĐS]/g); return m ? m.join('') : ''; };
-  var tlnNorm = function(s){return String(s==null?'':s).trim().replace(/[−–—﹣－]/g,'-').replace(/\s*\/\s*/g,'/').replace(/\.(?=\d)/g,',').replace(/[.;]$/,'').replace(/^\+(?=\d)/,'');};
+  var tlnNorm = function(s){return String(s==null?'':s).trim().replace(/[−–—﹣－]/g,'-').replace(/\s*\/\s*/g,'/').replace(/\.(?=\d)/g,',').replace(/[.;]$/,'').replace(/^\+(?=\d)/,'').replace(/^(-?),(?=\d)/,function(_,m){return m+'0,';});};
   function tlnEq(a,b,rule){
     a=tlnNorm(a); b=tlnNorm(b);
     if(!a||!b||a.length>200||/\d\s+\d/.test(a))return false;
@@ -1768,8 +1768,8 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
   function pub(now_) {
     if (!CH || !S.rec || !S.rec.who || S.ro) return;
     clearTimeout(pubT);
-    var go = function () { if(!S.online||S.gone||!S.rec||!S.rec.who||S.ro)return;pubAt = Date.now(); S.rec.at = Math.max(now(),(S.rec.at||0)+1);S.echo165=false;S.sent165=Date.now(); var o = JSON.parse(JSON.stringify(S.rec)); o.t = 'koA'; o.v = 183; o.sid = S.sid; o.att.forEach(function (a) { if (a.log && a.log.length > 600) a.log = a.log.slice(-600); }); CH.pub('A/' + S.sid, o, true); };
-    if (now_ || Date.now() - pubAt > 4000) go(); else pubT = setTimeout(go, 4000 - (Date.now() - pubAt));
+    var go = function () { if(!S.online||S.gone||!S.rec||!S.rec.who||S.ro)return;pubAt = Date.now(); S.rec.at = Math.max(now(),(S.rec.at||0)+1);S.echo165=false;S.sent165=Date.now(); var o = JSON.parse(JSON.stringify(S.rec)); o.t = 'koA'; o.v = 189; o.sid = S.sid; o.att.forEach(function (a) { if (!a.sub) { delete a.log; return; } if (a.log && a.log.length > 600) a.log = a.log.slice(-600); }); CH.pub('A/' + S.sid, o, true); };
+    if (now_ || Date.now() - pubAt > 10000) go(); else pubT = setTimeout(go, 10000 - (Date.now() - pubAt));
   }
 
   /* ---------------- giờ chuẩn (theo máy chủ web, không theo đồng hồ điện thoại) ---------------- */
@@ -1886,6 +1886,16 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
     if (!a) return;
     if(c.force&&running(a)&&(c.forAttempt165?c.forAttempt165[0]===a.n&&c.forAttempt165[1]===a.t0:c.force>=a.t0))submit('force');
     if (a.lk && c.unlock && c.unlock > (a.lk.at || 0) - 60000) { a.lk = null; save(); pub(true); }
+    /* bản 189: thầy cô chuyển bài làm dở từ máy cũ sang máy này */
+    var cy = c.carry189;
+    if (cy && running(a) && cy.n === a.n && cy.t0 === a.t0 && a.cy189 !== cy.at) {
+      var ids = {}; (a.ids || []).forEach(function (id) { ids[id] = 1; }); var nn = 0;
+      for (var id in (cy.ans || {})) if (ids[id] && (a.ans[id] == null || a.ans[id] === '')) { a.ans[id] = cy.ans[id]; nn++; }
+      if (+cy.t0o > 0 && cy.t0o < a.t0) a.t0 = cy.t0o;
+      a.cy189 = cy.at; save(); pub(true); lastV = ''; paint(true);
+      toast('Đã chuyển ' + nn + ' câu em làm ở máy cũ sang máy này. Giờ làm tính tiếp từ lúc em bắt đầu.', 8000);
+    }
+    if (c.moved189 && running(a) && !S.moved189) { S.moved189 = 1; S.ro = 1; save(); lastV = ''; paint(true); }
   }
 
   /* ---------------- vẽ ---------------- */
@@ -1896,6 +1906,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
   function paint(force) {
     if (!S) return;
     var ph = phase(), a = curAtt();
+    if (S.moved189) { D.body.classList.remove('ko-run'); guard(false); if (lastV === 'moved') return; lastV = 'moved'; $m.innerHTML = ''; $bar = null; $m.appendChild(h('div', { class: 'card' }, h('div', { class: 'big' }, '↪'), h('h2', null, 'Bài làm đã chuyển sang máy khác'), h('p', { class: 'mute' }, 'Thầy cô đã chuyển bài của em sang máy em đang dùng. Em làm tiếp trên máy đó, có thể đóng trang này.'))); return; }
     var v = S.gone ? 'gone' : !S.st ? 'load' : running(a) && S.C ? 'exam' : (a && a.sub && !S.again) ? 'done' : !S.rec.who ? (S.look === 'found' ? 'load' : 'who') : 'gate';
     D.body.classList.toggle('ko-run', v === 'exam');
     guard(v === 'exam');
@@ -3060,7 +3071,7 @@ async function phone166(link){
  const base=el('div');D.body.replaceChildren(base);D.body.style.cssText='display:block!important;overflow:auto!important;height:auto!important;background:#eef3f7;margin:0;touch-action:auto';
  const root=base.attachShadow({mode:'open'}),style=el('style','*{box-sizing:border-box}main{font:15px/1.45 system-ui;color:#152c43;max-width:680px;margin:auto;padding:14px 12px 80px;overflow-wrap:anywhere}header{background:#103550;color:white;border-radius:19px;padding:18px}small{font-size:13px}h2,p{margin:5px 0}button,input,textarea{font:inherit;border:1px solid #c5d4e0;background:white;color:#15476a;border-radius:11px;padding:10px;min-height:46px;max-width:100%}input,textarea{width:100%;font-size:16px}button{font-weight:650;cursor:pointer}button.on{background:#06766c;color:white;border-color:#06766c}button.bad{color:#ad253c}section{background:white;border-radius:14px;padding:14px;margin:9px 0;box-shadow:0 1px 3px #18345015}nav{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}nav>*{flex:auto}aside{position:sticky;top:0;background:#eef3f7;padding:9px 0;font-weight:600;z-index:2;color:#125851}.warn{color:#ac4124}progress{width:100%;accent-color:#06766c}button:disabled{opacity:.45}');
  const main=el('main'),head=el('header'),title=el('h2','Điều phối kiểm tra'),sub=el('div'),state=el('aside','Chờ ghép nối'),body=el('div');
- root.append(style,main);head.append(el('small','TOÁN SỐ   /   GIÁO VIÊN    •    186'),title,sub);main.append(head,state,body);
+ root.append(style,main);head.append(el('small','TOÁN SỐ   /   GIÁO VIÊN    •    189'),title,sub);main.append(head,state,body);
  let boot,c,dead=false,latest,last=0,wait=0,tab=0,alarm=false,prev='',seq=0;
  function close(t){dead=true;clearInterval(timer);boot?.close();c?.close();body.replaceChildren();title.textContent='Điều phối kiểm tra';sub.textContent='';state.textContent=t;latest=null}
  const timer=setInterval(()=>{
