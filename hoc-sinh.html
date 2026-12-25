@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#4f46e5">
 <title>Bảng Toán Số · Học sinh</title>
-<meta name="bts-version" content="175">
+<meta name="bts-version" content="183">
 <meta name="description" content="Bấm để mở bài thầy cô giao. Làm ngay trên điện thoại, không cần cài ứng dụng.">
 <meta property="og:type" content="website">
 <meta property="og:site_name" content="Toán Số">
@@ -1768,7 +1768,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
   function pub(now_) {
     if (!CH || !S.rec || !S.rec.who || S.ro) return;
     clearTimeout(pubT);
-    var go = function () { if(!S.online||S.gone||!S.rec||!S.rec.who||S.ro)return;pubAt = Date.now(); S.rec.at = Math.max(now(),(S.rec.at||0)+1);S.echo165=false;S.sent165=Date.now(); var o = JSON.parse(JSON.stringify(S.rec)); o.t = 'koA'; o.v = 166; o.sid = S.sid; o.att.forEach(function (a) { if (a.log && a.log.length > 600) a.log = a.log.slice(-600); }); CH.pub('A/' + S.sid, o, true); };
+    var go = function () { if(!S.online||S.gone||!S.rec||!S.rec.who||S.ro)return;pubAt = Date.now(); S.rec.at = Math.max(now(),(S.rec.at||0)+1);S.echo165=false;S.sent165=Date.now(); var o = JSON.parse(JSON.stringify(S.rec)); o.t = 'koA'; o.v = 183; o.sid = S.sid; o.att.forEach(function (a) { if (a.log && a.log.length > 600) a.log = a.log.slice(-600); }); CH.pub('A/' + S.sid, o, true); };
     if (now_ || Date.now() - pubAt > 4000) go(); else pubT = setTimeout(go, 4000 - (Date.now() - pubAt));
   }
 
@@ -1815,7 +1815,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
       if (S.rec && S.rec.run && S.rec.run !== o.run) { store(recKey() + ':old', JSON.stringify(S.rec)); S.rec = null; }
       if (!S.rec) S.rec = { run: o.run, sid: S.sid, att: [] };
       if(newRun){S.retryParts165=false;if(S.C&&S.C.run!==o.run)S.ck=null; if (S.prun !== o.run) { S.parts = {}; S.np = 0; } if (S.C && S.C.run !== o.run) S.C = null; }
-      tryContent(); paint(); return;
+      ghGet183(); tryContent(); paint(); return;
     }
     if (sub.indexOf('C/') === 0) {
       if (!o || o.t !== 'koC' || (S.st && o.run !== S.st.run)) return;
@@ -1823,7 +1823,7 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
       S.parts[o.i] = o.d; S.np = o.n; S.prun = o.run; tryContent(); if (S.view === 'load' || S.view === 'gate') paint(); return;
     }
     if (S.pkey && sub === S.pkey) { if (o && o.t === 'koP' && S.st && o.run === S.st.run) adopt(o.sid); return; }
-    if (sub === 'R/' + S.sid) { if (!o || o.t !== 'koR' || (S.st && o.run !== S.st.run)) return; S.R = o; applyCtl(); paint(lastV === 'done'); return; }
+    if (sub === 'R/' + S.sid) { if (!o || o.t !== 'koR' || (S.st && o.run !== S.st.run)) return; S.R = o; ghSol183(); applyCtl(); paint(lastV === 'done'); return; }
     if (sub === 'A/' + S.sid) {
       if (!o || o.t !== 'koA' || !S.rec || o.run !== S.rec.run) return;
       if(S.sent165&&o.at===S.rec.at){S.echo165=true;S.rec.rtt165=Date.now()-S.sent165;status165();}
@@ -1832,8 +1832,47 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
       return;
     }
   }
+
+  /* bản 183: đề và lời giải nằm trên GitHub Pages (mã hoá). EMQX chỉ gửi khoá đề lúc mở đề, khoá lời giải sau khi thu bài. */
+  function ghNeed183() { if (!S.C) return true; var R = S.R && S.R.res; if (!R) return false; for (var n in R) if (R[n] && R[n].solk && !(S.ghS183 && S.ghS183.k === R[n].solk)) return true; return false; }
+  function ghGet183() {
+    var st = S.st; if (!st || !st.gh || !st.gh.u) return;
+    if (S.gh183 && S.gh183.run === st.run && S.gh183.h === st.gh.h) return;
+    if (S.ghB183 || (S.ghT183 && Date.now() < S.ghT183)) return;
+    if (!/^https:\/\//.test(st.gh.u) && !/^http:\/\/(localhost|127\.0\.0\.1)[:\/]/.test(st.gh.u)) return;
+    if (typeof fetch !== 'function') return;
+    S.ghB183 = 1; var want = st.run, hh = st.gh.h || '';
+    fetch(st.gh.u + (st.gh.u.indexOf('?') < 0 ? '?' : '&') + 'v=' + encodeURIComponent(hh), { cache: 'no-store' }).then(function (r) { if (!r.ok) throw new Error('http ' + r.status); return r.json(); }).then(function (j) {
+      S.ghB183 = 0;
+      if (!j || j.t !== 'btsDe' || j.run !== want) throw new Error('khác đợt');
+      if (hh && j.h !== hh) throw new Error('bản cũ');
+      S.gh183 = { run: j.run, h: j.h, c: j.c, s: j.s }; S.ghE183 = 0; S.ghT183 = 0;
+      tryContent(); ghSol183(); if (lastV === 'load' || lastV === 'gate') { lastV = ''; paint(true); }
+    }).catch(function () {
+      S.ghB183 = 0; S.ghE183 = (S.ghE183 || 0) + 1; var w = Math.min(45000, 6000 * S.ghE183); S.ghT183 = Date.now() + w;
+      setTimeout(function () { if (ghNeed183()) ghGet183(); }, w + 50);
+      if (lastV === 'gate') { lastV = ''; paint(true); }
+    });
+  }
+  function ghSol183() {
+    var R = S.R && S.R.res; if (!R) return;
+    for (var n in R) {
+      var r = R[n]; if (!r || !r.solk) continue;
+      if (!S.gh183) { ghGet183(); continue; }
+      if (!S.ghS183 || S.ghS183.k !== r.solk) {
+        if (S.ghSB183) continue; S.ghSB183 = 1;
+        (function (k) { K.decObj(K.unb64(k), S.gh183.s).then(function (o) { S.ghSB183 = 0; S.ghS183 = { k: k, v: (o && o.vers) || [] }; ghSol183(); if (lastV === 'done') { lastV = ''; paint(true); } }, function () { S.ghSB183 = 0; }); })(r.solk);
+        continue;
+      }
+      var att = null; (S.rec && S.rec.att || []).forEach(function (a) { if (String(a.n) === String(n)) att = a; });
+      if (!att) continue;
+      var vm = S.ghS183.v[att.ci] || {}; r.sol = r.sol || {};
+      for (var id in (r.key || {})) if (vm[id] != null && r.sol[id] == null) r.sol[id] = vm[id];
+    }
+  }
   function tryContent() {
     var st = S.st; if (!st || S.C || S.busy) return;
+    if (S.gh183 && S.gh183.run === st.run) { var gk = S.ck || (st.ck ? K.unb64(st.ck) : null); if (gk) { S.busy = 1; K.decObj(gk, S.gh183.c).then(function (C) { S.busy = 0; if (C.run !== st.run) return; S.C = C; S.ck = gk; S.parts = {}; S.bad = 0; paint(); ghSol183(); }, function () { S.busy = 0; S.bad = 1; paint(); }); return; } }
     if (S.prun !== st.run || !S.np) return;
     for (var i = 0; i < S.np; i++) if (S.parts[i] == null) return;
     var key = S.ck || (st.ck ? K.unb64(st.ck) : null);
@@ -1975,8 +2014,9 @@ ap();b.addEventListener('click',function(){cur=(cur+1)%3;try{localStorage.setIte
         return;
       }
       if (!st.ck && !st.ckw) { card.appendChild(h('div', { class: 'status info' }, 'Đã đến giờ. Đang chờ máy thầy cô phát đề…')); return; }
-      card.appendChild(h('div', { class: 'status info' }, 'Đang tải đề… ' + (S.np ? Object.keys(S.parts).length + '/' + S.np : '')));
-      if (slow()) card.appendChild(h('p', { class: 'mute' }, 'Đề chưa nằm đủ trên máy chủ. Em cứ để trang này mở: khi thầy cô mở Toán Số, phần còn thiếu sẽ tự gửi bù.'));
+      card.appendChild(h('div', { class: 'status info' }, st.gh && !S.np ? (S.gh183 ? 'Đang mở đề…' : 'Đang tải đề…' + (S.ghE183 ? ' (chưa có, trang tự thử lại)' : '')) : 'Đang tải đề… ' + (S.np ? Object.keys(S.parts).length + '/' + S.np : '')));
+      if (st.gh && !S.np && S.ghE183 > 1) card.appendChild(h('p', { class: 'mute' }, 'Đề chưa sẵn sàng. Em cứ để trang này mở, trang tự tải lại sau ít giây.'));
+      else if (slow()) card.appendChild(h('p', { class: 'mute' }, 'Đề chưa nằm đủ trên máy chủ. Em cứ để trang này mở: khi thầy cô mở Toán Số, phần còn thiếu sẽ tự gửi bù.'));
       later16(); return;
     }
     var rules = h('ul', { class: 'mute', style: 'padding-left:18px;margin:8px 0' });
